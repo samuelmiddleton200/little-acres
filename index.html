@@ -35,6 +35,7 @@ button:disabled{opacity:.45;cursor:default}
 @media(pointer:fine) and (max-width:600px){#sel{bottom:150px}}
 @media(pointer:fine) and (max-width:700px){#bar{gap:4px;padding:4px}#bar button{min-width:0;padding:4px 5px;font-size:10px}#bar canvas{width:24px;height:24px}}
 small{display:block;opacity:.8;font-weight:400}
+textarea{width:100%;height:58px;margin:6px 0;padding:6px;font:11px/1.3 monospace;color:#5b3a34;background:#fffaec;border:2px solid #b98560;border-radius:10px;resize:none;word-break:break-all;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;touch-action:manipulation}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #panel{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
@@ -114,7 +115,8 @@ if(!S||!S.tiles)S=fresh();
 Object.values(S.tiles).forEach(t=>{if(t.m===undefined&&!t.b)t.m=t.w?1:0});
 const TAB=String(Date.now());try{localStorage.setItem(KEY+'-tab',TAB)}catch(e){}
 const newestTab=()=>{try{return localStorage.getItem(KEY+'-tab')===TAB}catch(e){return true}};
-const save=()=>{try{if(newestTab())localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+let loading=false;
+const save=()=>{try{if(!loading&&newestTab())localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 addEventListener('storage',e=>{if(e.key===KEY+'-tab'&&!newestTab())document.body.innerHTML='<p style="font:20px system-ui;padding:40px">Your farm is open in a newer tab. Close this one.</p>'});
 
 const key=(x,y)=>x+','+y;
@@ -1086,7 +1088,28 @@ addEventListener('keydown',e=>{if(e.key==='Enter'&&sel.size){e.preventDefault();
 let open=null,arg=null,sure=false;
 const btn=(t,a,v,cls,off)=>`<button data-a="${a}" data-v="${v??''}" class="${cls||''}" ${off?'disabled':''}>${t}</button>`;
 const row=(icon,title,sub,right)=>`<div class="row">${icon?`<canvas data-i="${icon}" width="32" height="40"></canvas>`:''}<div><b>${title}</b><small>${sub}</small></div>${right}</div>`;
+// save codes carry a farm from one device to another
+const toB64=b=>{let t='';for(let i=0;i<b.length;i+=8192)t+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(t)};
+const fromB64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+const squeeze=async(bytes,way)=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new way('deflate-raw'))).arrayBuffer());
+async function farmCode(){
+ S.px=me.x;S.py=me.y;const raw=new TextEncoder().encode(JSON.stringify(S));
+ return window.CompressionStream?'LA1.'+toB64(await squeeze(raw,CompressionStream)):'LA0.'+toB64(raw)}
+async function readCode(code){
+ try{const t=code.replace(/\s+/g,''),kind=t.slice(0,4);if(kind!=='LA1.'&&kind!=='LA0.')return null;
+  let b=fromB64(t.slice(4));if(kind==='LA1.')b=await squeeze(b,DecompressionStream);
+  const f=JSON.parse(new TextDecoder().decode(b));
+  return f&&typeof f.money==='number'&&f.day>0&&f.tiles?f:null}catch(e){return null}}
+let sureLoad='';
+async function loadCode(button){
+ const text=$('codeIn').value,farm=await readCode(text);
+ if(!farm){sureLoad='';button.textContent='Load this farm';say(text.trim()?'That code is not complete. Copy the whole thing and paste it again.':'Paste a save code in the box first.',6);return}
+ if(sureLoad!==text){sureLoad=text;button.textContent=`Tap again: replace this farm with Day ${farm.day}, ${money(farm.money)}`;return}
+ try{localStorage.setItem(KEY+'-beforeload',JSON.stringify(S));localStorage.setItem(KEY,JSON.stringify(farm))}catch(e){say('This browser would not save the farm.',6);return}
+ loading=true;location.reload()}
 const PANEL={
+ saves:()=>['Save codes',row('','From this device',`Day ${'<span id="codeDay"></span>'}. Copy the code, then send it to your other device in a text or email.<textarea id="codeOut" readonly>Making your code…</textarea>`+btn('Copy code','copycode','','on'),'')
+   +row('','Onto this device',`Paste a code from your other device. It replaces the farm here.<textarea id="codeIn" placeholder="Paste the code here"></textarea>`+btn('Load this farm','loadcode'),'')],
  seeds:()=>['Seeds',CROPS.map((c,i)=>[c,i]).sort((a,b)=>inSeason(b[1])-inSeason(a[1])).map(([c,i])=>row('c'+i,c.name,`${inSeason(i)?'<b>In season</b>':'Out of season'} · ${seasonText(c)}<br>Seed ${money(c.seed)} · sells ${money(c.sale)} · ${c.days} days${c.re?`, then every ${c.re} days forever`:', one harvest'}<br>${THIRST[c.water]} ${c.every>1?`every ${c.every} days`:'every day'} · ${CARE[c.care][0].toLowerCase()}${careCost(c)?` (${money(careCost(c))})`:''}`,btn(S.crop===i?'Chosen':'Choose','seed',i,S.crop===i?'on':''))).join('')],
  build:()=>['Build',`<small>Water costs 25¢ a tile. Sprinklers water any dry crop in their square, one at a time, as long as you can pay.</small>`+Object.entries(BUILD).map(([k,b])=>row('b'+k,b.name,b.info,btn(money(b.cost),'build',k,'',S.money<b.cost))).join('')],
  shop:()=>['Hire and equipment',row('',`Hire a farm hand (you have ${S.workers} of 15)`,`They only work when you select tiles and press Send a hand or Send all hands. ${money(RATE)} an hour each while working, walking as fast as you but working half as fast, using the same machines you own. Hired for good.`,S.workers>=15?'<b>Full crew</b>':btn(sure?`Tap again: ${money(HIRE[S.workers])}`:`Hire ${money(HIRE[S.workers])}`,'hire','',sure?'on':'',S.money<HIRE[S.workers]))+row('','Dry stack shed',`A roofed manure shed by the pen. Raises your manure storage from 99 lb to 250 lb.`,S.shed?'<b>Built</b>':btn(money(SHED_COST),'buyshed','','',S.money<SHED_COST))+row('',`Harvest tractor (you have ${S.tractors||0} of ${TRACTOR_MAX})`,'Harvest only. Select ripe crops and press Send tractor. It drives slowly straight across, taking rows 1-3, 4-6 or 7-9, through every field you own side by side.',(S.tractors||0)>=TRACTOR_MAX?'<b>Full fleet</b>':btn(money(TRACTOR_COST),'buytractor','','',S.money<TRACTOR_COST))+row('','Animals','Chickens and cows live in the pen by the barn.',btn('Visit pen','open','pen'))+GEAR.map(([k,n,c,d])=>row('',n,d,S.gear[k]?'<b>Owned</b>':btn(money(c),'gear',k,'',S.money<c))).join('')],
@@ -1096,7 +1119,7 @@ const PANEL={
   return['Animal pen',Object.entries(PRODUCE).map(([g,[,title]])=>basket(g).length?row('',`${title}: ${basket(g).length}`,`${money(priceOf(g))} each. Spoils ${FRESH_DAYS} days after it was collected.`,btn('Sell '+money(basket(g).length*priceOf(g)),'sellgoods',g,'on')):'').join('')+(n?row('',todo.length?`Collect from ${todo.length}`:'Everyone is fed',todo.length?cost?`Feed costs ${money(cost)}`:'No feed to pay for':'Come back tomorrow.',todo.length?btn('✓ Accept','tend','','on')+(S.workers&&todo.length?btn('Send a hand','sendpen','one')+btn('Send all hands','sendpen'):'')+' '+btn('✕ Cancel','close'):''):row('','No animals yet','Buy some here.',''))
   +Object.entries(ANIMALS).map(([k,a])=>row('',`${a.name}s: ${count(k)}`,k==='chicken'?`3 to 5 eggs a day, ${money(a.value)} each · no feed cost`:`Milk ${money(a.value)} and 1 to 3 lb manure a day · feed ${money(a.feed)}. Leaves after 7 days unfed`,(k==='chicken'?btn('Sell one '+money(HEN_SALE),'sellhen','','',!count(k))+' ':'')+btn('Buy '+money(a.cost),'animal',k,'',!penRoom(k)||S.money<a.cost))).join('')+row('',`Pen space: ${spotsUsed()} of ${SPOTS} spots used`,`Each spot holds 1 cow or ${PER_SPOT} chickens.`,'')]},
  land:()=>['New field',row('','9 by 9 tiles of land','Yours for good. No rent.',btn('Buy '+money(landCost()),'land',arg,'on',S.money<landCost()))],
- menu:()=>['Farm',row('','How to play','Drag to pick tiles, tap a picked tile to undo it, then press Accept. To call off waiting tasks, drag starting on a highlighted tile. Till, plant, water, then harvest when ripe. Crops only grow while the soil is wet. Dry plants sag, turn brown, drop their leaves and then die. Skipping the halfway tending makes them grow at half speed. A red ! means the crop is out of season and will not grow until its season returns. Drag outside your fields, or with two fingers, to look around.','')+row('','Start over','Erases this farm.',btn(sure?'Tap to erase':'Start over','reset'))],
+ menu:()=>['Farm',row('','How to play','Drag to pick tiles, tap a picked tile to undo it, then press Accept. To call off waiting tasks, drag starting on a highlighted tile. Till, plant, water, then harvest when ripe. Crops only grow while the soil is wet. Dry plants sag, turn brown, drop their leaves and then die. Skipping the halfway tending makes them grow at half speed. A red ! means the crop is out of season and will not grow until its season returns. Drag outside your fields, or with two fingers, to look around.','')+row('','Move your farm','Play on your computer, then carry on from your phone.',btn('Save codes','saves','','on'))+row('','Start over','Erases this farm.',btn(sure?'Tap to erase':'Start over','reset'))],
 };
 function openPanel(name,a){open=name;arg=a;renderPanel()}
 function close_(){open=null;sure=false;$('panel').style.display='none'}
@@ -1161,6 +1184,10 @@ const DO={
  sellgoods:sellProduce,
  tractor:sendTractors,
  sellhen:()=>sellHen(),
+ saves:()=>{sureLoad='';$('panel').dataset.h='';openPanel('saves');$('codeDay').textContent=S.day;farmCode().then(c=>{const o=$('codeOut');if(o)o.value=c})},
+ loadcode:()=>loadCode($('panel').querySelector('[data-a="loadcode"]')),
+ copycode:()=>{const o=$('codeOut');if(!o||!o.value.startsWith('LA'))return;const done=()=>say('Copied. Now send it to your other device.',6),by_hand=()=>{o.focus();o.select();o.setSelectionRange(0,o.value.length);try{document.execCommand('copy')?done():say('Press and hold the code to copy it.',6)}catch(e){say('Press and hold the code to copy it.',6)}};
+  navigator.clipboard?navigator.clipboard.writeText(o.value).then(done,by_hand):by_hand()},
  buyshed:()=>{if(!S.shed&&S.money>=SHED_COST){S.money-=SHED_COST;S.shed=1;say('Your dry stack shed is up. It holds 250 lb.')}},
  buytractor:()=>{if((S.tractors||0)<TRACTOR_MAX&&S.money>=TRACTOR_COST){S.money-=TRACTOR_COST;S.tractors=(S.tractors||0)+1;say('A new tractor. Select ripe crops, then press Send tractor.')}},
  sendpen:v=>{const solo=v?++batch:0;S.animals.forEach((a,i)=>{if(a.fed!==S.day&&!sent.some(q=>q.id===a.id)&&!hands.some(h=>h.j&&h.j.id===a.id))sent.push({x:33+i%12,y:4-Math.floor(i/12),what:'animal',id:a.id,solo})});close_()},
