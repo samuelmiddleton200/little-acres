@@ -96,7 +96,7 @@ const THIRST=['','a little water','medium water','lots of water'];
 const BUILD={
  drip:{name:'Small spigot',cost:250,r:1,every:1.5,info:'Waters around it, slowly (3 x 3)'},
  pivot:{name:'Pivot irrigator',cost:5500,r:4,every:.25,info:'Waters a 9 x 9 square, fast'},
- fert:{name:'Fertigation pivot',cost:11500,r:4,every:.25,fert:1,info:'A 9 x 9 pivot that puts nitrogen in the water. Nitrogen costs the usual price per plant (make sure to only place near the most lucrative crops)'},
+ fert:{name:'Fertigation pivot',cost:11500,r:4,every:.25,fert:1,info:'A 9 x 9 pivot that puts nitrogen in the water. Nitrogen costs the usual price per plant. Its spray also kills 20% of weeds as they appear (make sure to only place near the most lucrative crops)'},
  hive:{name:'Bee hive',cost:400,info:'Crops within 3 tiles sell for a quarter more'},
  path:{name:'Stone path',cost:5,info:'Walk twice as fast on it'},
  fence:{name:'Fence',cost:8,info:'Make it yours'},
@@ -205,6 +205,14 @@ function overnight(){
   for(let dy=-b.r;dy<=b.r;dy++)for(let dx=-b.r;dx<=b.r;dx++){const q=tile(x+dx,y+dy);
    if(q&&q.c!=null&&!(q.m>0)&&!q.dead&&q.g<need(q)&&active(q)&&S.money>=WATER){squirt(q,b);n++}}}
  return n}
+// a fertigation pivot's spray has one go at each weed patch as it appears, and kills 20% of them
+function weedSpray(){
+ const done=new Set();
+ for(const k in S.tiles){const b=BUILD[S.tiles[k].b];if(!b||!b.fert)continue;const[x,y]=k.split(',').map(Number);
+  for(let dy=-b.r;dy<=b.r;dy++)for(let dx=-b.r;dx<=b.r;dx++){const q=tile(x+dx,y+dy);
+   if(!q||done.has(q)||q.c==null||q.dead||CROPS[q.c].care!=='weed')continue;done.add(q);
+   if(!careDue(q)){q.rolled=0;continue}
+   if(!q.rolled){q.rolled=1;if(Math.random()<.2)q.k=1}}}}
 function nextDay(){
  stopWork();bedtime=0;dusk=0;if(me.inside){me.inside=false;me.x=DOOR.x;me.y=DOOR.y+.2}
  const soaked=overnight();
@@ -216,7 +224,7 @@ function nextDay(){
   const growing=t.c!=null&&!t.dead&&t.g<need(t)&&active(t);
   if(t.m>0){if(growing){t.dry=0;const fast=t.add&&t.add.nitro;if(!careDue(t))t.g=Math.min(need(t),t.g+(fast?2:1));else if(fast)t.g++;else{t.slow=!t.slow;if(!t.slow)t.g++}}t.m--}
   else if(growing){t.dry=(t.dry||0)+1;if(t.dry>=deathAt(t)){t.dead=1;died++}else wilting++}});
- S.used=0;
+ S.used=0;weedSpray();
  const was=season();S.day++;S.t=0;S.yesterday=S.earned;S.earned=0;
  morning();
  say((S.cowNote||'')+(soaked?`Sprinklers watered ${soaked} plant${soaked>1?'s':''} overnight. `:'')+(died?`${died} plant${died>1?'s':''} died. `:'')+(choked?`Weeds took ${choked} plant${choked>1?'s':''}. `:'')+(wilting?`${wilting} wilting: water them! `:'')+(season()!==was?`${SEASONS[season()]} is here! `:'')+`Day ${S.day}. You sold ${money(S.yesterday)} of crops yesterday.`+'');
