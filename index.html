@@ -262,6 +262,16 @@ function nextSent(h){
 // drop every waiting job that has already been done, so its box disappears right away
 function animalSpot(a,i){const cow=a.kind==='cow',sway=Math.sin(clock*.25+a.id*2);
  return{x:cow?39+(i%4)*1.7+sway*.12:34+(i%5)*.8+sway*.2,y:(cow?1.7+Math.floor(i/4)*1.15:2.75+Math.floor(i/5)*.55)+Math.cos(clock*.2+a.id)*.08}}
+const HEN_SALE=10;
+function sellHen(){
+ // part with one whose eggs are already in, if there is one
+ const hens=S.animals.filter(a=>a.kind==='chicken'),a=hens.find(a=>a.fed===S.day)||hens[hens.length-1];if(!a)return;
+ S.animals.splice(S.animals.indexOf(a),1);S.money+=HEN_SALE;
+ const mine=j=>j&&j.what==='animal'&&j.id===a.id;
+ if(mine(me.q[0]))me.wait=0;me.q=me.q.filter(j=>!mine(j));
+ for(let i=sent.length-1;i>=0;i--)if(mine(sent[i]))sent.splice(i,1);
+ for(const h of hands)if(mine(h.j)){h.j=null;h.wait=0}
+ say(`Sold a chicken for ${money(HEN_SALE)}.`)}
 function price(j){ // what the next step of a job costs
  const t=tile(j.x,j.y);
  if(j.what==='plant')return CROPS[j.crop].seed;
@@ -1073,7 +1083,7 @@ const PANEL={
  orders:()=>['Town orders',`<small>Harvests go to an order first. Filled so far: ${S.filled}</small>`+(S.orders.map(o=>row('',`${o.who}: ${o.qty} ${o.item}`,`${o.got} of ${o.qty} in · ${o.due-S.day<1?'due today':`${o.due-S.day} days left`}`,`<b>${money(o.pay)}</b>`)).join('')||row('','No orders today','Come back tomorrow.',''))],
  pen:()=>{const n=S.animals.length,todo=S.animals.filter(a=>a.fed!==S.day),cost=todo.reduce((t,a)=>t+ANIMALS[a.kind].feed,0);
   return['Animal pen',Object.entries(PRODUCE).map(([g,[,title]])=>basket(g).length?row('',`${title}: ${basket(g).length}`,`${money(priceOf(g))} each. Spoils ${FRESH_DAYS} days after it was collected.`,btn('Sell '+money(basket(g).length*priceOf(g)),'sellgoods',g,'on')):'').join('')+(n?row('',todo.length?`Collect from ${todo.length}`:'Everyone is fed',todo.length?cost?`Feed costs ${money(cost)}`:'No feed to pay for':'Come back tomorrow.',todo.length?btn('✓ Accept','tend','','on')+(S.workers&&todo.length?btn('Send a hand','sendpen','one')+btn('Send all hands','sendpen'):'')+' '+btn('✕ Cancel','close'):''):row('','No animals yet','Buy some here.',''))
-  +Object.entries(ANIMALS).map(([k,a])=>row('',`${a.name}s: ${count(k)} of ${a.max}`,k==='chicken'?`3 to 5 eggs a day, ${money(a.value)} each · no feed cost`:`Milk ${money(a.value)} and 1 to 3 lb manure a day · feed ${money(a.feed)}. Leaves after 7 days unfed`,btn('Buy '+money(a.cost),'animal',k,'',count(k)>=a.max||S.money<a.cost))).join('')]},
+  +Object.entries(ANIMALS).map(([k,a])=>row('',`${a.name}s: ${count(k)} of ${a.max}`,k==='chicken'?`3 to 5 eggs a day, ${money(a.value)} each · no feed cost`:`Milk ${money(a.value)} and 1 to 3 lb manure a day · feed ${money(a.feed)}. Leaves after 7 days unfed`,(k==='chicken'?btn('Sell one '+money(HEN_SALE),'sellhen','','',!count(k))+' ':'')+btn('Buy '+money(a.cost),'animal',k,'',count(k)>=a.max||S.money<a.cost))).join('')]},
  land:()=>['New field',row('','9 by 9 tiles of land','Yours for good. No rent.',btn('Buy '+money(landCost()),'land',arg,'on',S.money<landCost()))],
  menu:()=>['Farm',row('','How to play','Drag to pick tiles, tap a picked tile to undo it, then press Accept. To call off waiting tasks, drag starting on a highlighted tile. Till, plant, water, then harvest when ripe. Crops only grow while the soil is wet. Dry plants sag, turn brown, drop their leaves and then die. Skipping the halfway tending makes them grow at half speed. A red ! means the crop is out of season and will not grow until its season returns. Drag outside your fields, or with two fingers, to look around.','')+row('','Start over','Erases this farm.',btn(sure?'Tap to erase':'Start over','reset'))],
 };
@@ -1139,6 +1149,7 @@ const DO={
  animal:k=>{const a=ANIMALS[k];if(S.money>=a.cost&&count(k)<a.max){S.money-=a.cost;S.animals.push({id:S.nid++,kind:k,fed:0});say(`A new ${a.name.toLowerCase()} moved in. Tap the pen to feed it.`)}},
  sellgoods:sellProduce,
  tractor:sendTractors,
+ sellhen:()=>sellHen(),
  buyshed:()=>{if(!S.shed&&S.money>=SHED_COST){S.money-=SHED_COST;S.shed=1;say('Your dry stack shed is up. It holds 250 lb.')}},
  buytractor:()=>{if((S.tractors||0)<TRACTOR_MAX&&S.money>=TRACTOR_COST){S.money-=TRACTOR_COST;S.tractors=(S.tractors||0)+1;say('A new tractor. Select ripe crops, then press Send tractor.')}},
  sendpen:v=>{const solo=v?++batch:0;S.animals.forEach((a,i)=>{if(a.fed!==S.day&&!sent.some(q=>q.id===a.id)&&!hands.some(h=>h.j&&h.j.id===a.id))sent.push({x:33+i%12,y:4-Math.floor(i/12),what:'animal',id:a.id,solo})});close_()},
