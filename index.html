@@ -82,7 +82,8 @@ const ADDS={
  nitro:{name:'Nitrogen',share:.3,min:8,col:'#59b8ff',info:'Grows 50% faster. No change to the sale price'},
  bloom:{name:'Sale boost',flat:25,col:'#ff7fb0',info:'This harvest sells for 30% more. Takes a while to apply'},
 };
-const MANURE_MAX=99; // pounds the barn can hold
+// pounds of manure you can store: the barn alone, or with a dry stack shed
+const SHED_COST=5500,manureMax=()=>S.shed?250:99;
 const slot=k=>k==='manure'?'nitro':k; // manure and nitrogen do the same job
 const addCost=(c,k)=>ADDS[k].flat??Math.max(ADDS[k].min,Math.round(c.sale*ADDS[k].share));
 const deathAt=t=>diesAfter(CROPS[t.c]);
@@ -715,7 +716,7 @@ function tendAnimal(id){
  const eggs=k.gives==='Eggs',n=eggs?3+Math.floor(Math.random()*3):1,at=35+id%4;
  for(let i=0;i<n;i++){if(S.orders.some(o=>o.item===k.gives&&o.got<o.qty))collect(k.gives,k.value,at,3);else basket(k.gives).push(S.day)}
  let lbs=0; // a cow gives 1 to 3 lb a day; a full barn takes no more
- if(!eggs){lbs=Math.min(1+Math.floor(Math.random()*3),MANURE_MAX-(S.manure||0));S.manure=(S.manure||0)+lbs;if(lbs<1)say(`The manure barn is full (${MANURE_MAX} lb). Use some on your plants to collect more.`)}
+ if(!eggs){lbs=Math.min(1+Math.floor(Math.random()*3),manureMax()-(S.manure||0));S.manure=(S.manure||0)+lbs;if(lbs<1)say(`The manure barn is full (${manureMax()} lb). Use some on your plants to collect more.`)}
  floats.push({x:at,y:3,v:eggs?`+${n} eggs`:'+1 milk'+(lbs?`, +${lbs} lb manure`:''),a:1});
 }
 
@@ -796,6 +797,16 @@ const CHICKEN=[0,1].map(f=>art(28,28,(r,ball,line)=>{const w=ramp('#fbf3e2');r('
 const COW=[0,1].map(f=>art(52,40,(r,ball)=>{const w=ramp('#f6efe2'),b=ramp('#7a5546'),pink=ramp('#f2a9a0');for(const[x,u]of[[10,f],[18,0],[29,0],[35,f]]){r(w[1],x,28,5,9-u*2);r('#5a3d38',x,35-u*2,5,3)}
  ball(23,22,18,11,w,2,.03);ball(17,18,7,5.5,b,3,.05);ball(31,27,5,4,b,4,.05);ball(24.5,31,6,3.6,pink,12,.02);r(pink[1],21,34,2,2);r(pink[1],26,34,2,2);r(b[1],4,17,2,13);ball(5,31,2.5,3,b,5);
  ball(40,15,9.5,9,w,6,.03);ball(31.5,11,4,3,b,7,.04);ball(49,11,3,3,b,8,.04);r('#e8d9a8',34,4,3,4);r('#e8d9a8',44,4,3,4);ball(42,21,7,4.5,pink,9,.02);r('#4a2f3a',36,13,2,3);r('#4a2f3a',44,13,2,3);r('#a9564f',39,20,2,2);r('#a9564f',44,20,2,2)}));
+const SHED=art(72,56,(r,ball,line)=>{const wood=ramp('#b9794a'),tin=ramp('#9aa9b8'),stone=ramp('#b8b2a6'),muck=ramp('#7a5637');
+ r(wood[0],8,18,56,30);r(wood[1],10,20,52,26);for(let x=14;x<62;x+=7)r(wood[0],x,20,1,26);
+ ball(36,43,22,11,muck,11,.12);ball(25,46,12,7,muck,23,.12);ball(48,46,13,8,muck,31,.12);
+ for(let i=0;i<22;i++){const x=19+(i*17)%34,y=37+(i*7)%13;line(i%3?'#d9b46a':'#b98f4e',x,y,x+3,y-(i%2))}
+ for(const x of[6,60]){r(stone[2],x,36,7,16);r(stone[3],x,36,7,2);r(stone[1],x+5,38,2,14);r(stone[1],x,44,7,1)}
+ r(stone[2],12,50,48,3);r(stone[3],12,50,48,1);
+ for(const x of[7,34,62]){const h=x===34?14:22;r(wood[2],x,16,3,h);r(wood[3],x,16,1,h);r(wood[1],x+2,16,1,h)}
+ for(let y=0;y<14;y++){const x=14-y;r(tin[y>11?1:y<2?3:2],x,3+y,72-x*2,1)}
+ for(let x=6;x<68;x+=6){r(tin[1],x,8,1,8);r(tin[3],x+1,8,1,8)}
+ r(tin[0],1,17,70,2)});
 const COOP=art(64,56,(r,ball)=>{const red=ramp('#c4544a'),wood=ramp('#c89560');r(wood[2],10,24,44,28);for(let x=14;x<54;x+=7)r(wood[1],x,24,1,28);for(let y=4;y<26;y++){const h=Math.round(10+(y-4)*1.15);r(red[y%5===4?0:y%5<2?3:2],32-h,y,h*2,1)}r('#5a3d38',24,34,16,18);r(wood[4],22,32,20,2);ball(32,50,7,3,ramp('#e8c25a'),2,.2)});
 BART.hive=art(32,36,(r,ball)=>{const w=ramp('#f2c14e');r('#9a6540',6,30,4,6);r('#9a6540',22,30,4,6);for(const[y,h]of[[23,8],[15,8],[8,7]]){r(w[2],5,y,22,h);r(w[3],5,y,4,h);r(w[1],23,y,4,h);r(w[0],5,y+h-1,22,1)}r(ramp('#b0503f')[2],3,3,26,6);r(ramp('#b0503f')[3],3,3,26,2);r('#5a3d38',12,27,8,3);for(const[x,y]of[[2,16],[28,12]]){r('#ffd23c',x,y,3,2);r('#4a2f3a',x+1,y,1,2);r('#ffffff',x,y-2,2,2)}});
 // repaint the greenery for each season
@@ -913,6 +924,7 @@ function draw(){
  for(let q=33;q<45;q++)for(const b of[.6,4.3])list.push([b,()=>{img(RAIL,q,b-21/32);img(RAIL,q,b-9/32)}]);
  for(let q=33;q<=45;q+=2)for(const b of[.6,4.3])list.push([b+.02,()=>img(POST,q-7/32,b-26/32)]);
  for(const a of[33,45])for(let q=0;q<4;q++)list.push([1.6+q,()=>img(VRAIL,a-6/32,.6+Math.min(q,2.7))]);
+ if(S.shed)list.push([3.9,()=>{shadow(46.7,3.85,2.6);img(SHED,45.55,.2)}]);
  list.push([2.2,()=>{shadow(34.6,2.15,2);img(COOP,33.6,.45)}]);
  let nc=0,nk=0;
  for(const a of S.animals){const cow=a.kind==='cow',i=cow?nk++:nc++,{x,y}=animalSpot(a,i),dir=Math.cos(clock*.25+a.id*2)>0?1:-1;
@@ -1056,8 +1068,8 @@ const row=(icon,title,sub,right)=>`<div class="row">${icon?`<canvas data-i="${ic
 const PANEL={
  seeds:()=>['Seeds',CROPS.map((c,i)=>[c,i]).sort((a,b)=>inSeason(b[1])-inSeason(a[1])).map(([c,i])=>row('c'+i,c.name,`${inSeason(i)?'<b>In season</b>':'Out of season'} · ${seasonText(c)}<br>Seed ${money(c.seed)} · sells ${money(c.sale)} · ${c.days} days${c.re?`, then every ${c.re} days forever`:', one harvest'}<br>${THIRST[c.water]} ${c.every>1?`every ${c.every} days`:'every day'} · ${CARE[c.care][0].toLowerCase()}${careCost(c)?` (${money(careCost(c))})`:''}`,btn(S.crop===i?'Chosen':'Choose','seed',i,S.crop===i?'on':''))).join('')],
  build:()=>['Build',`<small>Water costs 25¢ a tile. Sprinklers water any dry crop in their square, one at a time, as long as you can pay.</small>`+Object.entries(BUILD).map(([k,b])=>row('b'+k,b.name,b.info,btn(money(b.cost),'build',k,'',S.money<b.cost))).join('')],
- shop:()=>['Hire and equipment',row('',`Hire a farm hand (you have ${S.workers} of 15)`,`They only work when you select tiles and press Send a hand or Send all hands. ${money(RATE)} an hour each while working, walking as fast as you but working half as fast, using the same machines you own. Hired for good.`,S.workers>=15?'<b>Full crew</b>':btn(sure?`Tap again: ${money(HIRE[S.workers])}`:`Hire ${money(HIRE[S.workers])}`,'hire','',sure?'on':'',S.money<HIRE[S.workers]))+row('',`Harvest tractor (you have ${S.tractors||0} of ${TRACTOR_MAX})`,'Harvest only. Select ripe crops and press Send tractor. It drives slowly straight across, taking rows 1-3, 4-6 or 7-9, through every field you own side by side.',(S.tractors||0)>=TRACTOR_MAX?'<b>Full fleet</b>':btn(money(TRACTOR_COST),'buytractor','','',S.money<TRACTOR_COST))+row('','Animals','Chickens and cows live in the pen by the barn.',btn('Visit pen','open','pen'))+GEAR.map(([k,n,c,d])=>row('',n,d,S.gear[k]?'<b>Owned</b>':btn(money(c),'gear',k,'',S.money<c))).join('')],
- feed:()=>['Extras for your plants',`<small>Never required.</small>`+row('',`Manure in the barn: ${S.manure||0} of ${MANURE_MAX} lb`,(S.manure>=MANURE_MAX?'Full: no more can be collected. ':'')+'From your cows. '+ADDS.manure.info+'. Free.',btn('Choose','addkind','manure',tool==='feed'&&addKind==='manure'?'on':'',!(S.manure>=1)))+row('',ADDS.nitro.name,`${ADDS.nitro.info} · 30% of the sale price, at least ${money(ADDS.nitro.min)}`,btn('Choose','addkind','nitro',tool==='feed'&&addKind==='nitro'?'on':''))+row('',ADDS.bloom.name,`${ADDS.bloom.info} · ${money(ADDS.bloom.flat)} a plant, so it only pays off on crops that sell for more than $83`,btn('Choose','addkind','bloom',tool==='feed'&&addKind==='bloom'?'on':''))],
+ shop:()=>['Hire and equipment',row('',`Hire a farm hand (you have ${S.workers} of 15)`,`They only work when you select tiles and press Send a hand or Send all hands. ${money(RATE)} an hour each while working, walking as fast as you but working half as fast, using the same machines you own. Hired for good.`,S.workers>=15?'<b>Full crew</b>':btn(sure?`Tap again: ${money(HIRE[S.workers])}`:`Hire ${money(HIRE[S.workers])}`,'hire','',sure?'on':'',S.money<HIRE[S.workers]))+row('','Dry stack shed',`A roofed manure shed by the pen. Raises your manure storage from 99 lb to 250 lb.`,S.shed?'<b>Built</b>':btn(money(SHED_COST),'buyshed','','',S.money<SHED_COST))+row('',`Harvest tractor (you have ${S.tractors||0} of ${TRACTOR_MAX})`,'Harvest only. Select ripe crops and press Send tractor. It drives slowly straight across, taking rows 1-3, 4-6 or 7-9, through every field you own side by side.',(S.tractors||0)>=TRACTOR_MAX?'<b>Full fleet</b>':btn(money(TRACTOR_COST),'buytractor','','',S.money<TRACTOR_COST))+row('','Animals','Chickens and cows live in the pen by the barn.',btn('Visit pen','open','pen'))+GEAR.map(([k,n,c,d])=>row('',n,d,S.gear[k]?'<b>Owned</b>':btn(money(c),'gear',k,'',S.money<c))).join('')],
+ feed:()=>['Extras for your plants',`<small>Never required.</small>`+row('',`Manure in the barn: ${S.manure||0} of ${manureMax()} lb`,(S.manure>=manureMax()?'Full: no more can be collected. ':'')+'From your cows. '+ADDS.manure.info+'. Free.',btn('Choose','addkind','manure',tool==='feed'&&addKind==='manure'?'on':'',!(S.manure>=1)))+row('',ADDS.nitro.name,`${ADDS.nitro.info} · 30% of the sale price, at least ${money(ADDS.nitro.min)}`,btn('Choose','addkind','nitro',tool==='feed'&&addKind==='nitro'?'on':''))+row('',ADDS.bloom.name,`${ADDS.bloom.info} · ${money(ADDS.bloom.flat)} a plant, so it only pays off on crops that sell for more than $83`,btn('Choose','addkind','bloom',tool==='feed'&&addKind==='bloom'?'on':''))],
  orders:()=>['Town orders',`<small>Harvests go to an order first. Filled so far: ${S.filled}</small>`+(S.orders.map(o=>row('',`${o.who}: ${o.qty} ${o.item}`,`${o.got} of ${o.qty} in · ${o.due-S.day<1?'due today':`${o.due-S.day} days left`}`,`<b>${money(o.pay)}</b>`)).join('')||row('','No orders today','Come back tomorrow.',''))],
  pen:()=>{const n=S.animals.length,todo=S.animals.filter(a=>a.fed!==S.day),cost=todo.reduce((t,a)=>t+ANIMALS[a.kind].feed,0);
   return['Animal pen',Object.entries(PRODUCE).map(([g,[,title]])=>basket(g).length?row('',`${title}: ${basket(g).length}`,`${money(priceOf(g))} each. Spoils ${FRESH_DAYS} days after it was collected.`,btn('Sell '+money(basket(g).length*priceOf(g)),'sellgoods',g,'on')):'').join('')+(n?row('',todo.length?`Collect from ${todo.length}`:'Everyone is fed',todo.length?cost?`Feed costs ${money(cost)}`:'No feed to pay for':'Come back tomorrow.',todo.length?btn('✓ Accept','tend','','on')+(S.workers&&todo.length?btn('Send a hand','sendpen','one')+btn('Send all hands','sendpen'):'')+' '+btn('✕ Cancel','close'):''):row('','No animals yet','Buy some here.',''))
@@ -1127,6 +1139,7 @@ const DO={
  animal:k=>{const a=ANIMALS[k];if(S.money>=a.cost&&count(k)<a.max){S.money-=a.cost;S.animals.push({id:S.nid++,kind:k,fed:0});say(`A new ${a.name.toLowerCase()} moved in. Tap the pen to feed it.`)}},
  sellgoods:sellProduce,
  tractor:sendTractors,
+ buyshed:()=>{if(!S.shed&&S.money>=SHED_COST){S.money-=SHED_COST;S.shed=1;say('Your dry stack shed is up. It holds 250 lb.')}},
  buytractor:()=>{if((S.tractors||0)<TRACTOR_MAX&&S.money>=TRACTOR_COST){S.money-=TRACTOR_COST;S.tractors=(S.tractors||0)+1;say('A new tractor. Select ripe crops, then press Send tractor.')}},
  sendpen:v=>{const solo=v?++batch:0;S.animals.forEach((a,i)=>{if(a.fed!==S.day&&!sent.some(q=>q.id===a.id)&&!hands.some(h=>h.j&&h.j.id===a.id))sent.push({x:33+i%12,y:4-Math.floor(i/12),what:'animal',id:a.id,solo})});close_()},
  tend:()=>{S.animals.forEach((a,i)=>{if(a.fed!==S.day&&!me.q.some(q=>q.id===a.id))me.q.push({x:33+i%12,y:4-Math.floor(i/12),what:'animal',id:a.id})});close_()},
