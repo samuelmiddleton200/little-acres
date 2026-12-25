@@ -96,6 +96,7 @@ const THIRST=['','a little water','medium water','lots of water'];
 const BUILD={
  drip:{name:'Small spigot',cost:250,r:1,every:1.5,info:'Waters around it, slowly (3 x 3)'},
  pivot:{name:'Pivot irrigator',cost:5500,r:4,every:.25,info:'Waters a 9 x 9 square, fast'},
+ fert:{name:'Fertigation pivot',cost:11500,r:4,every:.25,fert:1,info:'A 9 x 9 pivot that puts nitrogen in the water. Nitrogen costs the usual price per plant, and it skips crops that sell for under $25'},
  hive:{name:'Bee hive',cost:400,info:'Crops within 3 tiles sell for a quarter more'},
  path:{name:'Stone path',cost:5,info:'Walk twice as fast on it'},
  fence:{name:'Fence',cost:8,info:'Make it yours'},
@@ -182,13 +183,17 @@ function reach(what,x,y){
 function doArea(x,y,what,crop){const[rx,ry]=reach(what,x,y);for(let dy=-ry;dy<=ry;dy++)for(let dx=-rx;dx<=rx;dx++)doOne(x+dx,y+dy,what,crop)}
 
 const sprayT={};
+function squirt(q,b){
+ drink(q);const c=CROPS[q.c];
+ if(!b.fert||c.sale<25||(q.add&&q.add.nitro))return;
+ const cost=addCost(c,'nitro');if(S.money>=cost){S.money-=cost;q.add={...q.add,nitro:1}}}
 function sprinklers(dt){
  for(const k in S.tiles){const b=BUILD[S.tiles[k].b];if(!b||!b.r)continue;
   sprayT[k]=(sprayT[k]||0)+dt;
   while(sprayT[k]>=b.every){
    const[x,y]=k.split(',').map(Number);let done=false;
    for(let dy=-b.r;dy<=b.r&&!done;dy++)for(let dx=-b.r;dx<=b.r&&!done;dx++){const q=tile(x+dx,y+dy);
-    if(q&&q.c!=null&&!(q.m>0)&&!q.dead&&q.g<need(q)&&active(q)){const c=CROPS[q.c];if(S.money<WATER)continue;drink(q);done=true}}
+    if(q&&q.c!=null&&!(q.m>0)&&!q.dead&&q.g<need(q)&&active(q)){const c=CROPS[q.c];if(S.money<WATER)continue;squirt(q,b);done=true}}
    if(!done){sprayT[k]=0;break}sprayT[k]-=b.every;
   }
  }
@@ -198,7 +203,7 @@ function overnight(){
  let n=0;
  for(const k in S.tiles){const b=BUILD[S.tiles[k].b];if(!b||!b.r)continue;const[x,y]=k.split(',').map(Number);
   for(let dy=-b.r;dy<=b.r;dy++)for(let dx=-b.r;dx<=b.r;dx++){const q=tile(x+dx,y+dy);
-   if(q&&q.c!=null&&!(q.m>0)&&!q.dead&&q.g<need(q)&&active(q)&&S.money>=WATER){drink(q);n++}}}
+   if(q&&q.c!=null&&!(q.m>0)&&!q.dead&&q.g<need(q)&&active(q)&&S.money>=WATER){squirt(q,b);n++}}}
  return n}
 function nextDay(){
  stopWork();bedtime=0;dusk=0;if(me.inside){me.inside=false;me.x=DOOR.x;me.y=DOOR.y+.2}
@@ -587,6 +592,9 @@ const BART={
  flower:art(32,32,(r,ball,line,leaf)=>{const R=rng(21);ball(16,26,14,5,SOILB,2,.2);for(let i=0;i<14;i++){const x=5+R(22);leaf(x,27,x+R(9)-4,16+R(6),2.2,i%2?LEAF:LEAF2)}[['#f277a0',7,15],['#ffd84d',16,11],['#b98cf0',25,14],['#fff4f4',11,22],['#ff6b5a',22,22]].forEach(([c,x,y],i)=>{const t=ramp(c);for(const[a,b]of[[-3,0],[3,0],[0,-3],[0,3]])ball(x+a,y+b,2.6,2.6,t,i+a,.08);r('#f29a2e',x-1,y-1,3,3);r('#ffe27a',x-1,y-1)})}),
 };
 
+BART.fert=art(32,32,(r,ball)=>{const tank=ramp('#69b04a');ball(16,21,7.5,7,tank,5,.05);r(tank[0],10,24,13,1);r('#f4ffe0',14,19,4,4);r(tank[1],15,20,2,2);r(METAL[2],14,13,4,2)});
+{const c=document.createElement('canvas');c.width=c.height=32;const q=c.getContext('2d');q.drawImage(BART.pivot,0,0);q.drawImage(BART.fert,0,0);BART.fert=c}
+
 /* ---- people and animals ---- */
 const person=(shirt,hatc,hairc,f,blink)=>art(32,44,(r,ball)=>{
  const sk=['#c9825f','#e8a87e','#f7c69a','#ffd9b0','#ffe9cb'],sh=ramp(shirt),den=ramp('#6489bd'),hat=ramp(hatc),hair=ramp(hairc),boot=ramp('#96603f'),rib=ramp('#7a5138');
@@ -952,7 +960,7 @@ function draw(){
  list.sort((a,b)=>a[0]-b[0]).forEach(e=>e[1]());
  // sprinklers spray in the morning
  for(const k in S.tiles){const b=BUILD[S.tiles[k].b];if(!b||!b.r||!(sprayT[k]>0))continue;const[x,y]=k.split(',').map(Number);
-  for(let i=0;i<b.r*14;i++){const a=i*2.4+clock*2,p=(clock*1.4+i*.37)%1,d=p*(b.r+.4);box('rgba(214,244,255,.9)',(x+.5+Math.cos(a)*d)*T,(y+.3+Math.sin(a)*d*.8-Math.sin(p*3.14)*.6)*T,P,P*3)}}
+  for(let i=0;i<b.r*14;i++){const a=i*2.4+clock*2,p=(clock*1.4+i*.37)%1,d=p*(b.r+.4);box(b.fert?'rgba(190,240,150,.95)':'rgba(214,244,255,.9)',(x+.5+Math.cos(a)*d)*T,(y+.3+Math.sin(a)*d*.8-Math.sin(p*3.14)*.6)*T,P,P*3)}}
  for(let i=0;i<5;i++){const p=(clock*.22+i/5)%1;g.fillStyle=`rgba(246,240,240,${.5*(1-p)})`;g.beginPath();g.arc((21.05+p*1.3+Math.sin(p*5+i)*.18)*T,(-1-p*1.9)*T,(2+p*6)*Z,0,7);g.fill()}
  for(const j of me.q){if(j.what==='animal')continue;g.strokeStyle='rgba(255,236,150,.85)';g.lineWidth=Z;g.strokeRect(j.x*T+2*Z,j.y*T+2*Z,T-4*Z,T-4*Z)}
  // little bubbles: a drop means thirsty, a yellow leaf means it wants tending
@@ -1046,7 +1054,7 @@ function select(to){
  selBar();
 }
 const fingers=new Map();
-const oneSpot=()=>tool==='build'&&(build==='drip'||build==='pivot');
+const oneSpot=()=>tool==='build'&&(build==='drip'||build==='pivot'||build==='fert');
 let before=null;
 const middle=()=>{let x=0,y=0;for(const p of fingers.values()){x+=p.x/fingers.size;y+=p.y/fingers.size}return{x,y}};
 cv.addEventListener('pointerdown',e=>{
