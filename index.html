@@ -420,11 +420,11 @@ function grassTile(v){return art(32,32,(r,ball)=>{const R=rng(v*131+5);r(GR.base
  if(v%8===7)for(let i=0;i<3;i++){const x=6+R(20),y=8+R(18);ball(x,y,3,2,ramp('#b0a79b'),i+v)}
 },false)}
 const GRASS=Array.from({length:16},(_,v)=>grassTile(v));
-// soil that has had nitrogen or manure: the earth 10% darker, the grass edges left alone
+// soil that has had nitrogen or manure: the earth 20% darker, the grass edges left alone
 const fed=new Map();
 function fedSoil(src){let c=fed.get(src);if(c)return c;
  c=document.createElement('canvas');c.width=src.width;c.height=src.height;const q=c.getContext('2d');q.drawImage(src,0,0);
- const d=q.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4)if(p[i]>p[i+1]){p[i]*=.9;p[i+1]*=.9;p[i+2]*=.9}
+ const d=q.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4)if(p[i]>p[i+1]){p[i]*=.8;p[i+1]*=.8;p[i+2]*=.8}
  q.putImageData(d,0,0);fed.set(src,c);return c}
 // tilled earth with rounded corners and grass leaning over the edges; mask bits: up, right, down, left
 const soilCache={};
