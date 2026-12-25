@@ -215,7 +215,7 @@ function weedSpray(){
    if(!q.rolled){q.rolled=1;if(Math.random()<.2)q.k=1}}}}
 function nextDay(){
  stopWork();bedtime=0;dusk=0;if(me.inside){me.inside=false;me.x=DOOR.x;me.y=DOOR.y+.2}
- const soaked=overnight();
+ let soaked=overnight();
  let wilting=0,died=0,choked=0;
  Object.values(S.tiles).forEach(t=>{
   // weeds left 3 days or more: 12% a night that they take the plant, leaving tilled soil
@@ -227,6 +227,8 @@ function nextDay(){
  S.used=0;weedSpray();
  const was=season();S.day++;S.t=0;S.yesterday=S.earned;S.earned=0;
  morning();
+ // the night's growth used the water up: go round again so you wake to wet soil
+ soaked+=overnight();
  say((S.cowNote||'')+(soaked?`Sprinklers watered ${soaked} plant${soaked>1?'s':''} overnight. `:'')+(died?`${died} plant${died>1?'s':''} died. `:'')+(choked?`Weeds took ${choked} plant${choked>1?'s':''}. `:'')+(wilting?`${wilting} wilting: water them! `:'')+(season()!==was?`${SEASONS[season()]} is here! `:'')+`Day ${S.day}. You sold ${money(S.yesterday)} of crops yesterday.`+'');
  save();hud();
 }
@@ -1127,7 +1129,7 @@ const PANEL={
  saves:()=>['Save codes',row('','From this device',`Day ${'<span id="codeDay"></span>'}. Copy the code, then send it to your other device in a text or email.<textarea id="codeOut" readonly>Making your code…</textarea>`+btn('Copy code','copycode','','on'),'')
    +row('','Onto this device',`Paste a code from your other device. It replaces the farm here.<textarea id="codeIn" placeholder="Paste the code here"></textarea>`+btn('Load this farm','loadcode'),'')],
  seeds:()=>['Seeds',CROPS.map((c,i)=>[c,i]).sort((a,b)=>inSeason(b[1])-inSeason(a[1])).map(([c,i])=>row('c'+i,c.name,`${inSeason(i)?'<b>In season</b>':'Out of season'} · ${seasonText(c)}<br>Seed ${money(c.seed)} · sells ${money(c.sale)} · ${c.days} days${c.re?`, then every ${c.re} days forever`:', one harvest'}<br>${THIRST[c.water]} ${c.every>1?`every ${c.every} days`:'every day'} · ${CARE[c.care][0].toLowerCase()}${careCost(c)?` (${money(careCost(c))})`:''}`,btn(S.crop===i?'Chosen':'Choose','seed',i,S.crop===i?'on':''))).join('')],
- build:()=>['Build',`<small>Water costs 25¢ a tile. Sprinklers water any dry crop in their square, one at a time, as long as you can pay. They finish overnight too.</small>`+Object.entries(BUILD).map(([k,b])=>row('b'+k,b.name,b.info,btn(money(b.cost),'build',k,'',S.money<b.cost))).join('')],
+ build:()=>['Build',`<small>Water costs 25¢ a tile. Sprinklers water any dry crop in their square, one at a time, as long as you can pay. You wake up to watered crops.</small>`+Object.entries(BUILD).map(([k,b])=>row('b'+k,b.name,b.info,btn(money(b.cost),'build',k,'',S.money<b.cost))).join('')],
  shop:()=>['Hire and equipment',row('',`Hire a farm hand (you have ${S.workers} of 15)`,`They only work when you select tiles and press Send a hand or Send all hands. ${money(RATE)} an hour each while working, walking as fast as you but working half as fast, using the same machines you own. Hired for good.`,S.workers>=15?'<b>Full crew</b>':btn(sure?`Tap again: ${money(HIRE[S.workers])}`:`Hire ${money(HIRE[S.workers])}`,'hire','',sure?'on':'',S.money<HIRE[S.workers]))+row('','Dry stack shed',`A roofed manure shed by the pen. Raises your manure storage from 99 lb to 250 lb.`,S.shed?'<b>Built</b>':btn(money(SHED_COST),'buyshed','','',S.money<SHED_COST))+row('',`Harvest tractor (you have ${S.tractors||0} of ${TRACTOR_MAX})`,'Harvest only. Select ripe crops and press Send tractor. It drives slowly straight across, taking rows 1-3, 4-6 or 7-9, through every field you own side by side.',(S.tractors||0)>=TRACTOR_MAX?'<b>Full fleet</b>':btn(money(TRACTOR_COST),'buytractor','','',S.money<TRACTOR_COST))+row('','Animals','Chickens and cows live in the pen by the barn.',btn('Visit pen','open','pen'))+GEAR.map(([k,n,c,d])=>row('',n,d,S.gear[k]?'<b>Owned</b>':btn(money(c),'gear',k,'',S.money<c))).join('')],
  feed:()=>['Extras for your plants',`<small>Never required.</small>`+row('',`Manure in the barn: ${S.manure||0} of ${manureMax()} lb`,(S.manure>=manureMax()?'Full: no more can be collected. ':'')+'From your cows. '+ADDS.manure.info+'. Free.',btn('Choose','addkind','manure',tool==='feed'&&addKind==='manure'?'on':'',!(S.manure>=1)))+row('',ADDS.nitro.name,`${ADDS.nitro.info} · 25% of the sale price, at least ${money(ADDS.nitro.min)}`,btn('Choose','addkind','nitro',tool==='feed'&&addKind==='nitro'?'on':''))+row('',ADDS.bloom.name,`${ADDS.bloom.info} · ${money(ADDS.bloom.flat)} per plant`,btn('Choose','addkind','bloom',tool==='feed'&&addKind==='bloom'?'on':''))],
  orders:()=>['Town orders',`<small>Harvests go to an order first. Filled so far: ${S.filled}</small>`+(S.orders.map(o=>row('',`${o.who}: ${o.qty} ${o.item}`,`${o.got} of ${o.qty} in · ${o.due-S.day<1?'due today':`${o.due-S.day} days left`}`,`<b>${money(o.pay)}</b>`)).join('')||row('','No orders today','Come back tomorrow.',''))],
