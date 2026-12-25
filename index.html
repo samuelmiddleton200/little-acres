@@ -337,18 +337,7 @@ function sendHands(solo){
 const HAND_WALK=2,HAND_SLOW=2; // hired hands walk as fast as you but take twice as long to work
 const handSpeed=()=>S.gear.tractor?HAND_WALK*11/6:HAND_WALK; // tractors for them too
 function goHome(h,dt){h.wait=0;if(!h.inside&&walk(h,DOOR.x,DOOR.y,handSpeed(),dt))h.inside=true}
-// nothing left to do: every crop is watered, tended and picked, and everyone is indoors
-function allDone(){
- let crops=0;
- for(const k in S.tiles){const t=S.tiles[k];if(t.b)continue;const[x,y]=k.split(',').map(Number);
-  if(t.c==null){ // bare soil still waiting for seed today
-   if(t.fresh===S.day&&inSeason(S.crop)&&S.money>=CROPS[S.crop].seed)return false;
-   continue}
-  crops++;const w=job(x,y);
-  if(w==='harvest'||w==='water'||w==='clear'||(w==='care'&&S.money>=careCost(CROPS[t.c])))return false}
- return !lanes.length&&!runs.length&&!sent.length&&hands.every(h=>!h.j)&&(crops>0||S.animals.length>0)&&!hungry().length&&!me.q.length&&hands.every(h=>h.inside);
-}
-let doneT=0,fade=0;
+let fade=0;
 // nothing carries over: every highlight and order is dropped when a day ends
 let bedtime=0;
 function stopWork(){clearQ();cancel();sent.length=0;lanes.length=0;runs.length=0;for(const h of hands){h.j=null;h.wait=0;h.solo=0}queued.clear()}
@@ -368,12 +357,6 @@ function tickFade(dt){
  dusk+=dt;fade=Math.min(1,dusk/FADE_SECS);
  if(dusk>=FADE_SECS){nextDay();fade=1}
 }
-function endOfDay(dt){
- if(open||drag||pan||sel.size||!allDone()){doneT=0;return}
- if(!doneT)say('All done for today.',4);
- if((doneT+=dt)>2){doneT=0;startDusk()}
-}
-
 /* ---------- pixel art: 32 pixels to a tile, shaded ramps, coloured outlines ---------- */
 const hash=(x,y)=>{let h=Math.imul(x,374761393)+Math.imul(y,668265263);h=Math.imul(h^(h>>>13),1274126177);return(h^(h>>>16))>>>0};
 const rng=seed=>{let s=(seed%2147483646)+1;return n=>{s=(s*48271)%2147483647;return n?s%n:s/2147483647}};
@@ -1203,7 +1186,7 @@ function step(dt){
  walkDog(dt);
  prune();
  // menus never pause the farm
- {S.used=S.used||0;tickFade(dt);if(dusk){}else if(S.t>=DAY)nightfall(dt);else{S.t=Math.min(DAY,S.t+dt);sprinklers(dt);updateMe(dt);updateHands(dt);updateTractors(dt);endOfDay(dt)}}
+ {S.used=S.used||0;tickFade(dt);if(dusk){}else if(S.t>=DAY)nightfall(dt);else{S.t=Math.min(DAY,S.t+dt);sprinklers(dt);updateMe(dt);updateHands(dt);updateTractors(dt)}}
  floats.forEach(f=>f.a-=dt*.8);while(floats.length&&floats[0].a<=0)floats.shift();
  if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';
  if((hudT+=dt)>.5){hudT=0;S.px=me.x;S.py=me.y;hud();renderPanel()}
