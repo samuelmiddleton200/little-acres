@@ -739,7 +739,7 @@ function newOrder(){
  const goods=[];
  CROPS.forEach((c,i)=>{if(!inSeason(i))return;if(woody(c)?have.has(c.name):c.seed<=Math.max(25,S.money*.08))goods.push([c.name,c.sale,woody(c)?c.days:c.days])});
  for(const k in MAKERS)if(S.makers[k]==='on')for(const[crop,p]of Object.entries(MAKERS[k].makes))if(inSeason(CROPS.indexOf(cropBy(crop))))goods.push([p,PRODUCT[p],cropBy(crop).days+1]);
- if(count('chicken'))goods.push(['Eggs',9,3]);if(count('cow'))goods.push(['Milk',55,3]);
+ if(count('chicken'))goods.push(['Eggs',ANIMALS.chicken.value,3]);if(count('cow'))goods.push(['Milk',ANIMALS.cow.value,3]);
  const free=goods.filter(g=>!S.orders.some(o=>o.item===g[0]));if(!free.length)return false;
  const[item,value,days]=free[Math.floor(Math.random()*free.length)];
  const qty=item==='Eggs'||item==='Milk'?6+Math.floor(Math.random()*9):6+Math.floor(Math.random()*4)*3;
@@ -787,7 +787,9 @@ function removeExtras(){
 // a farm begun before the starter hens gets them once
 function giveHens(){if(S.hens)return;S.hens=1;S.animals||=[];S.nid||=1;
  for(let n=S.animals.filter(a=>a.kind==='chicken').length;n<3;n++)S.animals.push({id:S.nid++,kind:'chicken',fed:0})}
-function setup(){regrid();fillNewStrip();removeExtras();giveHens();S.orders||=[];S.stock||={};S.makers||={};S.animals||=[];S.filled||=0;S.nid||=1;while(S.orders.length<3&&newOrder());}
+function setup(){regrid();fillNewStrip();removeExtras();giveHens();
+ for(const o of S.orders||[]){const k=o.item==='Eggs'?'chicken':o.item==='Milk'?'cow':0;if(k){o.value=ANIMALS[k].value;o.pay=Math.round(o.qty*o.value*2.2)}}
+S.orders||=[];S.stock||={};S.makers||={};S.animals||=[];S.filled||=0;S.nid||=1;while(S.orders.length<3&&newOrder());}
 
 /* ---- animals and hives ---- */
 const CHICKEN=[0,1].map(f=>art(28,28,(r,ball,line)=>{const w=ramp('#fbf3e2');r('#e89a30',10,22,2,4);r('#e89a30',16,22,2,4);ball(12,17,9,7,w,1,.03);ball(5,13,4,4,w,2,.04);ball(19,11+f*3,6,6,w,3,.03);r('#e2544a',17,3+f*3,6,3);r('#e2544a',18,2+f*3,2,2);r('#f2a93b',24,11+f*3,4,3);r('#4a2f3a',21,9+f*3,2,3);r('#e8dcc4',8,16,7,4)}));
