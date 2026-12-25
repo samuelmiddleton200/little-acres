@@ -253,9 +253,11 @@ function nextSent(h){
  for(let i=sent.length-1;i>=0;i--)if(!stillNeeded(sent[i])){queued.delete(key(sent[i].x,sent[i].y));sent.splice(i,1)}
  let best=-1,d=1e9;
  sent.forEach((j,i)=>{const[rx,ry]=reach(j.what,j.x,j.y);
+  if(j.solo&&hands.some(o=>o!==h&&o.solo===j.solo))return;
   if(j.what!=='animal'&&hands.some(o=>o!==h&&o.j&&o.j.what!=='animal'&&Math.abs(o.j.x-j.x)<=(o.j.what===j.what?rx:0)&&Math.abs(o.j.y-j.y)<=(o.j.what===j.what?ry:0)))return;
   const e=Math.hypot(j.x-h.x,j.y-h.y);if(e<d){d=e;best=i}});
- return best<0?null:sent.splice(best,1)[0]}
+ if(best<0)return null;
+ const j=sent.splice(best,1)[0];h.solo=j.solo||0;return j}
 // drop every waiting job that has already been done, so its box disappears right away
 function animalSpot(a,i){const cow=a.kind==='cow',sway=Math.sin(clock*.25+a.id*2);
  return{x:cow?39+(i%4)*1.7+sway*.12:34+(i%5)*.8+sway*.2,y:(cow?1.7+Math.floor(i/4)*1.15:2.75+Math.floor(i/5)*.55)+Math.cos(clock*.2+a.id)*.08}}
@@ -305,10 +307,12 @@ function updateHands(dt){
    for(const o of sent)if(o.what===j.what&&Math.abs(o.x-j.x)<=rx&&Math.abs(o.y-j.y)<=ry)doOne(o.x,o.y,o.what,o.crop)}
  }
 }
-function sendHands(){
+// "Send a hand" marks its tiles as one batch, and only one hand at a time may work a batch
+let batch=0;
+function sendHands(solo){
  for(const{x,y}of[...sel.values()].sort((a,b)=>a.y-b.y||a.x-b.x)){
-  sent.push(tool==='feed'?{x,y,what:'add',add:addKind,sent:1}:{x,y,what:selWhat,crop:S.crop,sent:1});queued.add(key(x,y))}
- cancel();say(`Your hands are on it. ${money(RATE)} an hour each while they work.`)}
+  sent.push(tool==='feed'?{x,y,what:'add',add:addKind,sent:1,solo}:{x,y,what:selWhat,crop:S.crop,sent:1,solo});queued.add(key(x,y))}
+ cancel();say(`${solo?'One hand is':'Your hands are'} on it. ${money(RATE)} an hour each while they work.`)}
 const HAND_WALK=2,HAND_SLOW=2; // hired hands walk as fast as you but take twice as long to work
 const handSpeed=()=>S.gear.tractor?HAND_WALK*11/6:HAND_WALK; // tractors for them too
 function goHome(h,dt){h.wait=0;if(!h.inside&&walk(h,DOOR.x,DOOR.y,handSpeed(),dt))h.inside=true}
@@ -326,7 +330,7 @@ function allDone(){
 let doneT=0,fade=0;
 // nothing carries over: every highlight and order is dropped when a day ends
 let bedtime=0;
-function stopWork(){clearQ();cancel();sent.length=0;lanes.length=0;runs.length=0;for(const h of hands){h.j=null;h.wait=0}queued.clear()}
+function stopWork(){clearQ();cancel();sent.length=0;lanes.length=0;runs.length=0;for(const h of hands){h.j=null;h.wait=0;h.solo=0}queued.clear()}
 // 8pm: down tools, walk to the house, then it is morning
 function nightfall(dt){
  if(!bedtime){stopWork();say('8 PM. Heading in for the night.',4)}
@@ -981,7 +985,7 @@ function selBar(){
   if(selWhat==='plant'){const c=CROPS[S.crop];t+=` of ${c.name} · ${money(n*c.seed)}`;if(n*c.seed>S.money)t+=' (plants what you can afford)'}
   if(selWhat==='water'){t+=` · ${money(n*WATER)}`}
   if(selWhat==='care'){const kinds=[...new Set([...sel.values()].map(p=>CARE[CROPS[tile(p.x,p.y).c].care][0]))];t=`${kinds.join(', ')}: ${n} tile${n>1?'s':''}`}}
- el.innerHTML=`<b>${t}</b>${btn('✓ Accept','accept','','on',off)}${S.tractors&&tool==='farm'&&selWhat==='harvest'?btn('Send tractor','tractor'):''}${S.workers&&tool!=='build'&&tool!=='remove'?btn('Send hands','send'):''}${btn('✕ Cancel','cancel')}`;el.style.display='flex';
+ el.innerHTML=`<b>${t}</b>${btn('✓ Accept','accept','','on',off)}${S.tractors&&tool==='farm'&&selWhat==='harvest'?btn('Send tractor','tractor'):''}${S.workers&&tool!=='build'&&tool!=='remove'?btn('Send a hand','sendone')+btn('Send all hands','send'):''}${btn('✕ Cancel','cancel')}`;el.style.display='flex';
 }
 function cancel(){sel.clear();selBar()}
 function unqueue(){
@@ -1052,11 +1056,11 @@ const row=(icon,title,sub,right)=>`<div class="row">${icon?`<canvas data-i="${ic
 const PANEL={
  seeds:()=>['Seeds',CROPS.map((c,i)=>[c,i]).sort((a,b)=>inSeason(b[1])-inSeason(a[1])).map(([c,i])=>row('c'+i,c.name,`${inSeason(i)?'<b>In season</b>':'Out of season'} · ${seasonText(c)}<br>Seed ${money(c.seed)} · sells ${money(c.sale)} · ${c.days} days${c.re?`, then every ${c.re} days forever`:', one harvest'}<br>${THIRST[c.water]} ${c.every>1?`every ${c.every} days`:'every day'} · ${CARE[c.care][0].toLowerCase()}${careCost(c)?` (${money(careCost(c))})`:''}`,btn(S.crop===i?'Chosen':'Choose','seed',i,S.crop===i?'on':''))).join('')],
  build:()=>['Build',`<small>Water costs 25¢ a tile. Sprinklers water any dry crop in their square, one at a time, as long as you can pay.</small>`+Object.entries(BUILD).map(([k,b])=>row('b'+k,b.name,b.info,btn(money(b.cost),'build',k,'',S.money<b.cost))).join('')],
- shop:()=>['Hire and equipment',row('',`Hire a farm hand (you have ${S.workers} of 15)`,`They only work when you select tiles and press Send hands, and all of them come. ${money(RATE)} an hour each while working, walking as fast as you but working half as fast, using the same machines you own. Hired for good.`,S.workers>=15?'<b>Full crew</b>':btn(sure?`Tap again: ${money(HIRE[S.workers])}`:`Hire ${money(HIRE[S.workers])}`,'hire','',sure?'on':'',S.money<HIRE[S.workers]))+row('',`Harvest tractor (you have ${S.tractors||0} of ${TRACTOR_MAX})`,'Harvest only. Select ripe crops and press Send tractor. It drives slowly straight across, taking rows 1-3, 4-6 or 7-9, through every field you own side by side.',(S.tractors||0)>=TRACTOR_MAX?'<b>Full fleet</b>':btn(money(TRACTOR_COST),'buytractor','','',S.money<TRACTOR_COST))+row('','Animals','Chickens and cows live in the pen by the barn.',btn('Visit pen','open','pen'))+GEAR.map(([k,n,c,d])=>row('',n,d,S.gear[k]?'<b>Owned</b>':btn(money(c),'gear',k,'',S.money<c))).join('')],
+ shop:()=>['Hire and equipment',row('',`Hire a farm hand (you have ${S.workers} of 15)`,`They only work when you select tiles and press Send a hand or Send all hands. ${money(RATE)} an hour each while working, walking as fast as you but working half as fast, using the same machines you own. Hired for good.`,S.workers>=15?'<b>Full crew</b>':btn(sure?`Tap again: ${money(HIRE[S.workers])}`:`Hire ${money(HIRE[S.workers])}`,'hire','',sure?'on':'',S.money<HIRE[S.workers]))+row('',`Harvest tractor (you have ${S.tractors||0} of ${TRACTOR_MAX})`,'Harvest only. Select ripe crops and press Send tractor. It drives slowly straight across, taking rows 1-3, 4-6 or 7-9, through every field you own side by side.',(S.tractors||0)>=TRACTOR_MAX?'<b>Full fleet</b>':btn(money(TRACTOR_COST),'buytractor','','',S.money<TRACTOR_COST))+row('','Animals','Chickens and cows live in the pen by the barn.',btn('Visit pen','open','pen'))+GEAR.map(([k,n,c,d])=>row('',n,d,S.gear[k]?'<b>Owned</b>':btn(money(c),'gear',k,'',S.money<c))).join('')],
  feed:()=>['Extras for your plants',`<small>Never required.</small>`+row('',`Manure in the barn: ${S.manure||0} of ${MANURE_MAX} lb`,(S.manure>=MANURE_MAX?'Full: no more can be collected. ':'')+'From your cows. '+ADDS.manure.info+'. Free.',btn('Choose','addkind','manure',tool==='feed'&&addKind==='manure'?'on':'',!(S.manure>=1)))+row('',ADDS.nitro.name,`${ADDS.nitro.info} · 30% of the sale price, at least ${money(ADDS.nitro.min)}`,btn('Choose','addkind','nitro',tool==='feed'&&addKind==='nitro'?'on':''))+row('',ADDS.bloom.name,`${ADDS.bloom.info} · ${money(ADDS.bloom.flat)} a plant, so it only pays off on crops that sell for more than $83`,btn('Choose','addkind','bloom',tool==='feed'&&addKind==='bloom'?'on':''))],
  orders:()=>['Town orders',`<small>Harvests go to an order first. Filled so far: ${S.filled}</small>`+(S.orders.map(o=>row('',`${o.who}: ${o.qty} ${o.item}`,`${o.got} of ${o.qty} in · ${o.due-S.day<1?'due today':`${o.due-S.day} days left`}`,`<b>${money(o.pay)}</b>`)).join('')||row('','No orders today','Come back tomorrow.',''))],
  pen:()=>{const n=S.animals.length,todo=S.animals.filter(a=>a.fed!==S.day),cost=todo.reduce((t,a)=>t+ANIMALS[a.kind].feed,0);
-  return['Animal pen',Object.entries(PRODUCE).map(([g,[,title]])=>basket(g).length?row('',`${title}: ${basket(g).length}`,`${money(priceOf(g))} each. Spoils ${FRESH_DAYS} days after it was collected.`,btn('Sell '+money(basket(g).length*priceOf(g)),'sellgoods',g,'on')):'').join('')+(n?row('',todo.length?`Collect from ${todo.length}`:'Everyone is fed',todo.length?cost?`Feed costs ${money(cost)}`:'No feed to pay for':'Come back tomorrow.',todo.length?btn('✓ Accept','tend','','on')+(S.workers&&todo.length?btn('Send hands','sendpen'):'')+' '+btn('✕ Cancel','close'):''):row('','No animals yet','Buy some here.',''))
+  return['Animal pen',Object.entries(PRODUCE).map(([g,[,title]])=>basket(g).length?row('',`${title}: ${basket(g).length}`,`${money(priceOf(g))} each. Spoils ${FRESH_DAYS} days after it was collected.`,btn('Sell '+money(basket(g).length*priceOf(g)),'sellgoods',g,'on')):'').join('')+(n?row('',todo.length?`Collect from ${todo.length}`:'Everyone is fed',todo.length?cost?`Feed costs ${money(cost)}`:'No feed to pay for':'Come back tomorrow.',todo.length?btn('✓ Accept','tend','','on')+(S.workers&&todo.length?btn('Send a hand','sendpen','one')+btn('Send all hands','sendpen'):'')+' '+btn('✕ Cancel','close'):''):row('','No animals yet','Buy some here.',''))
   +Object.entries(ANIMALS).map(([k,a])=>row('',`${a.name}s: ${count(k)} of ${a.max}`,k==='chicken'?`3 to 5 eggs a day, ${money(a.value)} each · no feed cost`:`Milk ${money(a.value)} and 1 to 3 lb manure a day · feed ${money(a.feed)}. Leaves after 7 days unfed`,btn('Buy '+money(a.cost),'animal',k,'',count(k)>=a.max||S.money<a.cost))).join('')]},
  land:()=>['New field',row('','9 by 9 tiles of land','Yours for good. No rent.',btn('Buy '+money(landCost()),'land',arg,'on',S.money<landCost()))],
  menu:()=>['Farm',row('','How to play','Drag to pick tiles, tap a picked tile to undo it, then press Accept. To call off waiting tasks, drag starting on a highlighted tile. Till, plant, water, then harvest when ripe. Crops only grow while the soil is wet. Dry plants sag, turn brown, drop their leaves and then die. Skipping the halfway tending makes them grow at half speed. A red ! means the crop is out of season and will not grow until its season returns. Drag outside your fields, or with two fingers, to look around.','')+row('','Start over','Erases this farm.',btn(sure?'Tap to erase':'Start over','reset'))],
@@ -1116,7 +1120,7 @@ const DO={
  addkind:k=>{cancel();addKind=k;tool='feed';close_();say('Pick the plants, then press Accept.')},
  build:v=>{cancel();build=v;tool='build';close_();say('Pick the spots, then press Accept.')},
  gear:k=>{const x=GEAR.find(q=>q[0]===k);if(S.money>=x[2]&&!S.gear[k]){S.money-=x[2];S.gear[k]=1;say(x[1]+' bought.')}},
- hire:()=>{if(!sure){sure=true;return}sure=false;const cost=HIRE[S.workers];if(S.workers<15&&S.money>=cost){S.money-=cost;S.workers++;say('A new farm hand joined. Select tiles and press Send hands.')}},
+ hire:()=>{if(!sure){sure=true;return}sure=false;const cost=HIRE[S.workers];if(S.workers<15&&S.money>=cost){S.money-=cost;S.workers++;say('A new farm hand joined. Select tiles and send them.')}},
  land:v=>{if(S.money>=landCost()){S.money-=landCost();S.plots[v]=1;close_();say('The field is yours.')}},
  maker:k=>{const m=MAKERS[k];if(S.money>=m.cost&&!S.makers[k]){S.money-=m.cost;S.makers[k]='on';say(m.name+' is running in the barn.')}},
  toggle:k=>S.makers[k]=S.makers[k]==='on'?'off':'on',
@@ -1124,9 +1128,9 @@ const DO={
  sellgoods:sellProduce,
  tractor:sendTractors,
  buytractor:()=>{if((S.tractors||0)<TRACTOR_MAX&&S.money>=TRACTOR_COST){S.money-=TRACTOR_COST;S.tractors=(S.tractors||0)+1;say('A new tractor. Select ripe crops, then press Send tractor.')}},
- sendpen:()=>{S.animals.forEach((a,i)=>{if(a.fed!==S.day&&!sent.some(q=>q.id===a.id)&&!hands.some(h=>h.j&&h.j.id===a.id))sent.push({x:33+i%12,y:4-Math.floor(i/12),what:'animal',id:a.id})});close_()},
+ sendpen:v=>{const solo=v?++batch:0;S.animals.forEach((a,i)=>{if(a.fed!==S.day&&!sent.some(q=>q.id===a.id)&&!hands.some(h=>h.j&&h.j.id===a.id))sent.push({x:33+i%12,y:4-Math.floor(i/12),what:'animal',id:a.id,solo})});close_()},
  tend:()=>{S.animals.forEach((a,i)=>{if(a.fed!==S.day&&!me.q.some(q=>q.id===a.id))me.q.push({x:33+i%12,y:4-Math.floor(i/12),what:'animal',id:a.id})});close_()},
- send:sendHands,
+ send:()=>sendHands(0),sendone:()=>sendHands(++batch),
  reset:()=>{sent.length=0;lanes.length=0;runs.length=0;if(!sure){sure=true;return}S=fresh();setup();clearQ();cancel();me.x=S.px;me.y=S.py;view.x=21;view.y=7;close_()},
 };
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;DO[b.dataset.a](b.dataset.v);b.blur();hud();renderPanel();save()});
