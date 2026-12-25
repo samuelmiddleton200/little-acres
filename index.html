@@ -180,8 +180,34 @@ function reach(what,x,y){
  const r=orchard?(S.gear.shaker?1:0):S.gear.combine?3:S.gear.harvester?1:0;
  return[r,r];
 }
-function doArea(x,y,what,crop){const[rx,ry]=reach(what,x,y);for(let dy=-ry;dy<=ry;dy++)for(let dx=-rx;dx<=rx;dx++)doOne(x+dx,y+dy,what,crop)}
 
+// wide tools work in whole blocks, laid over each field's selection so it takes as few as possible
+let gid=0;
+function group(list){
+ const fields={};
+ for(const j of list)if(j.what!=='animal'&&j.what!=='add')(fields[plotOf(j.x,j.y)+'']||=[]).push(j);
+ for(const jobs of Object.values(fields)){
+  const[rx,ry]=reach(jobs[0].what,jobs[0].x,jobs[0].y),w=2*rx+1,h=2*ry+1;if(w*h===1)continue;
+  let best=null;
+  for(let ox=0;ox<w;ox++)for(let oy=0;oy<h;oy++){const k=jobs.map(j=>Math.floor((j.x+ox)/w)+','+Math.floor((j.y+oy)/h)),n=new Set(k).size;if(!best||n<best.n)best={n,k}}
+  gid++;jobs.forEach((j,i)=>j.blk=gid+':'+best.k[i])}}
+// the next block: close by, and with as little waiting around it as possible, so none get left behind
+function pick(list,from,ok){
+ const blocks=new Map(),at=new Set();
+ for(const j of list){const id=j.blk||j;let q=blocks.get(id);if(!q)blocks.set(id,q={j,x0:j.x,x1:j.x,y0:j.y,y1:j.y});
+  else{q.x0=Math.min(q.x0,j.x);q.x1=Math.max(q.x1,j.x);q.y0=Math.min(q.y0,j.y);q.y1=Math.max(q.y1,j.y)}
+  if(j.what!=='animal')at.add(j.x+','+j.y)}
+ let best=null,d=1e9;
+ for(const q of blocks.values()){
+  if(ok&&!ok(q.j))continue;
+  const animal=q.j.what==='animal',cx=animal?q.j.x:Math.round((q.x0+q.x1)/2),cy=animal?q.j.y:Math.round((q.y0+q.y1)/2);
+  let sides=0;
+  if(!animal){const row=y=>{for(let x=q.x0;x<=q.x1;x++)if(at.has(x+','+y))return 1;return 0},col=x=>{for(let y=q.y0;y<=q.y1;y++)if(at.has(x+','+y))return 1;return 0};
+   sides=row(q.y0-1)+row(q.y1+1)+col(q.x0-1)+col(q.x1+1)}
+  const e=Math.hypot(cx+.5-from.x,cy+.5-from.y)+sides*(q.j.blk?.6:.3);
+  if(e<d){d=e;best={j:q.j,cx,cy}}}
+ if(best&&best.j.what!=='animal'){best.j.wx=best.cx;best.j.wy=best.cy}
+ return best&&best.j}
 const sprayT={};
 function squirt(q,b){
  drink(q);const c=CROPS[q.c];
@@ -246,15 +272,17 @@ function updateMe(dt){
  const sp=2; // half a second a tile
  const kx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),ky=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
  if(kx||ky){clearQ();walk(me,clampX(me.x+kx),clampY(me.y+ky),sp,dt);return}
- // always head for the closest waiting tile, whatever order they were picked in
- if(!me.wait&&me.q.length>1){let best=0,d=1e9;me.q.forEach((q,i)=>{const e=Math.hypot(q.x+.5-me.x,q.y+.5-me.y);if(e<d-1e-6){d=e;best=i}});if(best)me.q.unshift(...me.q.splice(best,1))}
+ // choose the next spot once, then stick with it
+ if(me.q.length&&!me.q[0].go){const n=pick(me.q,me);me.q.unshift(...me.q.splice(me.q.indexOf(n),1));n.go=1}
  const j=me.q[0];if(!j)return;
- if(!walk(me,j.x+.5,j.y+.5,sp,dt))return;
+ if(!walk(me,(j.wx??j.x)+.5,(j.wy??j.y)+.5,sp,dt))return;
  if(j.what!=='animal'&&j.what!=='add'&&j.what!=='none'&&job(j.x,j.y)!==j.what){me.q.shift();queued.delete(key(j.x,j.y));me.wait=0;return}
  me.wait+=dt;if(me.wait<workTime(j.what,j.x,j.y,j.add))return;me.wait=0;me.q.shift();queued.delete(key(j.x,j.y));
  if(j.what==='animal'){tendAnimal(j.id);hud();return}
  if(j.what==='add'){feedPlant(j.x,j.y,j.add);hud();return}
- const w=job(j.x,j.y);if(w&&w===j.what){doArea(j.x,j.y,w,j.crop);hud()}
+ // the whole block at once, and only the tiles that were picked
+ for(const o of[j,...me.q.filter(o=>j.blk&&o.blk===j.blk)]){doOne(o.x,o.y,o.what,o.crop);queued.delete(key(o.x,o.y))}
+ if(j.blk)me.q=me.q.filter(o=>o.blk!==j.blk);hud()
 }
 const clampX=v=>Math.max(.5,Math.min(W-.5,v)),clampY=v=>Math.max(3.5,Math.min(H-.5,v));
 function clearQ(){me.wait=0;me.q=[];queued=new Set([...sent,...hands.map(h=>h.j).filter(Boolean)].map(j=>key(j.x,j.y)))}
@@ -280,13 +308,11 @@ const sent=[]; // jobs you sent the hands to do
 const stillNeeded=j=>j.what==='animal'?hungry().some(a=>a.id===j.id):j.what==='add'?!!(tile(j.x,j.y)&&tile(j.x,j.y).c!=null):job(j.x,j.y)===j.what;
 function nextSent(h){
  for(let i=sent.length-1;i>=0;i--)if(!stillNeeded(sent[i])){queued.delete(key(sent[i].x,sent[i].y));sent.splice(i,1)}
- let best=-1,d=1e9;
- sent.forEach((j,i)=>{const[rx,ry]=reach(j.what,j.x,j.y);
-  if(j.solo&&hands.some(o=>o!==h&&o.solo===j.solo))return;
-  if(j.what!=='animal'&&hands.some(o=>o!==h&&o.j&&o.j.what!=='animal'&&Math.abs(o.j.x-j.x)<=(o.j.what===j.what?rx:0)&&Math.abs(o.j.y-j.y)<=(o.j.what===j.what?ry:0)))return;
-  const e=Math.hypot(j.x-h.x,j.y-h.y);if(e<d){d=e;best=i}});
- if(best<0)return null;
- const j=sent.splice(best,1)[0];h.solo=j.solo||0;return j}
+ const others=hands.filter(o=>o!==h);
+ const j=pick(sent,h,j=>!(j.solo&&others.some(o=>o.solo===j.solo))
+  &&!others.some(o=>o.j&&(j.blk?o.j.blk===j.blk:j.what!=='animal'&&o.j.what!=='animal'&&o.j.x===j.x&&o.j.y===j.y)));
+ if(!j)return null;
+ sent.splice(sent.indexOf(j),1);h.solo=j.solo||0;return j}
 // drop every waiting job that has already been done, so its box disappears right away
 function animalSpot(a,i){const cow=a.kind==='cow',sway=Math.sin(clock*.25+a.id*2);
  // cows fill the spots from the front, chickens from the back, four to a spot
@@ -347,18 +373,19 @@ function updateHands(dt){
   else if(broke){sent.push(h.j);h.j=null;goHome(h,dt);continue}
   // the meter runs while they walk out and work
   if(h.credit<=0){S.money-=QUARTER;h.credit+=2.5;hud()}h.credit-=dt;
-  if(!walk(h,h.j.x+.5,h.j.y+.5,handSpeed(),dt))continue;
+  if(!walk(h,(h.j.wx??h.j.x)+.5,(h.j.wy??h.j.y)+.5,handSpeed(),dt))continue;
   if((h.wait+=dt)<workTime(h.j.what,h.j.x,h.j.y,h.j.add)*HAND_SLOW)continue;h.wait=0;
   const j=h.j;h.j=null;queued.delete(key(j.x,j.y));
-  if(j.what==='animal')tendAnimal(j.id);else if(j.what==='add')feedPlant(j.x,j.y,j.add);else{const[rx,ry]=reach(j.what,j.x,j.y);doOne(j.x,j.y,j.what,j.crop);
-   for(const o of sent)if(o.what===j.what&&Math.abs(o.x-j.x)<=rx&&Math.abs(o.y-j.y)<=ry)doOne(o.x,o.y,o.what,o.crop)}
+  if(j.what==='animal')tendAnimal(j.id);else if(j.what==='add')feedPlant(j.x,j.y,j.add);else for(const o of[j,...sent.filter(o=>j.blk&&o.blk===j.blk)])doOne(o.x,o.y,o.what,o.crop);
  }
 }
 // "Send a hand" marks its tiles as one batch, and only one hand at a time may work a batch
 let batch=0;
 function sendHands(solo){
+ const had=sent.length;
  for(const{x,y}of[...sel.values()].sort((a,b)=>a.y-b.y||a.x-b.x)){
   sent.push(tool==='feed'?{x,y,what:'add',add:addKind,sent:1,solo}:{x,y,what:selWhat,crop:S.crop,sent:1,solo});queued.add(key(x,y))}
+ group(sent.slice(had));
  cancel();say(`${solo?'One hand is':'Your hands are'} on it. ${money(RATE)} an hour each while they work.`)}
 const HAND_WALK=2,HAND_SLOW=2; // hired hands walk as fast as you but take twice as long to work
 const handSpeed=()=>S.gear.tractor?HAND_WALK*11/6:HAND_WALK; // tractors for them too
@@ -1052,6 +1079,7 @@ function unqueue(){
 }
 function accept(){
  if(selWhat==='cancel')return unqueue();
+ const had=me.q.length;
  // walk the rows back and forth
  const list=[...sel.values()].sort((a,b)=>a.y-b.y||(a.y%2?b.x-a.x:a.x-b.x));
  if(tool==='build'){for(const{x,y}of list){const b=BUILD[build];if(S.money<b.cost)break;S.money-=b.cost;S.tiles[key(x,y)]={b:build}}
@@ -1059,6 +1087,7 @@ function accept(){
  else if(tool==='remove')for(const{x,y}of list){const t=tile(x,y);if(t){if(t.b)S.money+=Math.floor(BUILD[t.b].cost/2);delete S.tiles[key(x,y)]}}
  else if(tool==='feed')for(const{x,y}of list){me.q.push({x,y,what:'add',add:addKind});queued.add(key(x,y))}
  else for(const{x,y}of list){me.q.push({x,y,what:selWhat,crop:S.crop});queued.add(key(x,y))}
+ group(me.q.slice(had));
  // back to Farm after removing, so the next tap can't remove something by accident
  if(tool==='remove')tool='farm';
  cancel();
