@@ -96,7 +96,7 @@ const THIRST=['','a little water','medium water','lots of water'];
 const BUILD={
  drip:{name:'Small spigot',cost:250,r:1,every:1.5,info:'Waters around it, slowly (3 x 3)'},
  pivot:{name:'Pivot irrigator',cost:5500,r:4,every:.25,info:'Waters a 9 x 9 square, fast'},
- fert:{name:'Fertigation pivot',cost:11500,r:4,every:.25,fert:1,info:'A 9 x 9 pivot that puts nitrogen in the water. Nitrogen costs the usual price per plant, and it skips crops that sell for under $25 (make sure to only place near the most expensive crops)'},
+ fert:{name:'Fertigation pivot',cost:11500,r:4,every:.25,fert:1,info:'A 9 x 9 pivot that puts nitrogen in the water. Nitrogen costs the usual price per plant (make sure to only place near the most expensive crops)'},
  hive:{name:'Bee hive',cost:400,info:'Crops within 3 tiles sell for a quarter more'},
  path:{name:'Stone path',cost:5,info:'Walk twice as fast on it'},
  fence:{name:'Fence',cost:8,info:'Make it yours'},
@@ -185,7 +185,7 @@ function doArea(x,y,what,crop){const[rx,ry]=reach(what,x,y);for(let dy=-ry;dy<=r
 const sprayT={};
 function squirt(q,b){
  drink(q);const c=CROPS[q.c];
- if(!b.fert||c.sale<25||(q.add&&q.add.nitro))return;
+ if(!b.fert||(q.add&&q.add.nitro))return;
  const cost=addCost(c,'nitro');if(S.money>=cost){S.money-=cost;q.add={...q.add,nitro:1}}}
 function sprinklers(dt){
  for(const k in S.tiles){const b=BUILD[S.tiles[k].b];if(!b||!b.r)continue;
