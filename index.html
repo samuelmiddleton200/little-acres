@@ -32,19 +32,16 @@ button:disabled{opacity:.45;cursor:default}
 .row canvas{width:34px;height:34px;image-rendering:pixelated;flex:none}
 .row div{flex:1}
 #sel{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);display:none;gap:10px;align-items:center;padding:8px 12px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:96%}
-@media(max-width:600px){#sel{bottom:150px}}
-@media(max-width:700px){#bar{gap:4px;padding:4px}#bar button{min-width:0;padding:4px 5px;font-size:10px}#bar canvas{width:24px;height:24px}}
+@media(pointer:fine) and (max-width:600px){#sel{bottom:150px}}
+@media(pointer:fine) and (max-width:700px){#bar{gap:4px;padding:4px}#bar button{min-width:0;padding:4px 5px;font-size:10px}#bar canvas{width:24px;height:24px}}
 small{display:block;opacity:.8;font-weight:400}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #panel{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 /* keep clear of the notch and the home bar */
-#hud{top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left))}
-#zoom{top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right))}
-#bar{bottom:calc(8px + env(safe-area-inset-bottom))}
-@media(max-width:600px){#bar{width:96%}#bar button{flex:1 0 17%}#msg{top:112px}#sel{bottom:calc(128px + env(safe-area-inset-bottom))}}
-/* phone held sideways: one slim row */
-@media(max-height:500px){#bar{flex-wrap:nowrap;gap:3px;padding:3px;bottom:calc(4px + env(safe-area-inset-bottom))}#bar button{min-width:0;padding:3px 5px;font-size:9px}#bar canvas{width:22px;height:22px}#sel{bottom:calc(66px + env(safe-area-inset-bottom));padding:4px 8px}#hud{font-size:12px;padding:3px 8px}#msg{top:8px;font-size:12px}#panel{max-height:92%}}
+#hud{top:calc(8px + var(--st,0px));left:calc(8px + var(--sl,0px))}
+#zoom{top:calc(8px + var(--st,0px));right:calc(8px + var(--sr,0px))}
+#bar{bottom:calc(8px + var(--sb,0px))}
 </style>
 </head>
 <body>
@@ -810,8 +807,26 @@ const scene=()=>dressed[season()]||={grass:GRASS.map(a=>repaint(a,season())),tre
 
 /* ---------- view ---------- */
 const cv=$('c'),g=cv.getContext('2d');
-let Z=Math.min(innerWidth,innerHeight)<600?2:4,cam={x:0,y:0},tool='farm',build=null,drag=false,hover=null,clock=0;
-function size(){cv.width=innerWidth;cv.height=innerHeight;g.imageSmoothingEnabled=false}
+// phones and tablets always show the desktop's landscape layout; held upright, the page is turned for them
+const TOUCH=matchMedia('(pointer:coarse)').matches;
+const stage={w:innerWidth,h:innerHeight,k:1,turn:false};
+const probe=document.createElement('div');
+probe.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+document.documentElement.appendChild(probe);
+function fit(){
+ stage.turn=TOUCH&&innerHeight>innerWidth;
+ const long=stage.turn?innerHeight:innerWidth,short=stage.turn?innerWidth:innerHeight;
+ stage.k=TOUCH?Math.min(1,long/1050):1;stage.w=Math.round(long/stage.k);stage.h=Math.round(short/stage.k);
+ if(!TOUCH)return;
+ const c=getComputedStyle(probe),p=[c.paddingTop,c.paddingRight,c.paddingBottom,c.paddingLeft].map(v=>(parseFloat(v)||0)/stage.k);
+ const[t,r,b,l]=stage.turn?[p[1],p[2],p[3],p[0]]:p,d=document.body.style;
+ for(const[n,v]of[['--st',t],['--sr',r],['--sb',b],['--sl',l]])d.setProperty(n,v+'px');
+ d.position='fixed';d.left=d.top='0';d.width=stage.w+'px';d.height=stage.h+'px';d.transformOrigin='0 0';
+ d.transform=(stage.turn?`translate(${innerWidth}px,0) rotate(90deg) `:'')+`scale(${stage.k})`}
+// where a finger is on the (possibly turned) page
+const pt=e=>stage.turn?{x:e.clientY/stage.k,y:(innerWidth-e.clientX)/stage.k}:{x:e.clientX/stage.k,y:e.clientY/stage.k};
+let Z=TOUCH?3:innerWidth<700?2:4,cam={x:0,y:0},tool='farm',build=null,drag=false,hover=null,clock=0;
+function size(){fit();cv.width=stage.w;cv.height=stage.h;g.imageSmoothingEnabled=false}
 addEventListener('resize',()=>{size();draw()});size();
 addEventListener('keydown',e=>{if(e.key.toLowerCase()==='f'&&!e.ctrlKey&&!e.metaKey&&!e.repeat)DO.full()});
 const dog={x:22,y:4.6,face:1,step:0,run:false};
@@ -942,7 +957,7 @@ const keys={};
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=1;if(k===' '){e.preventDefault();const x=Math.floor(me.x),y=Math.floor(me.y),w=job(x,y);if(w){doArea(x,y,w,S.crop);hud()}}if(k==='escape')close_()});
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
 addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
-const at=e=>[Math.floor((e.clientX+cam.x)/(16*Z)),Math.floor((e.clientY+cam.y)/(16*Z))];
+const at=e=>{const p=pt(e);return[Math.floor((p.x+cam.x)/(16*Z)),Math.floor((p.y+cam.y)/(16*Z))]};
 const sel=new Map();let selWhat=null,start=null,base=null,removing=false,pan=null;
 function fits(x,y){
  if(selWhat==='cancel')return queued.has(key(x,y)); // dragging over waiting tasks, to call them off
@@ -987,6 +1002,8 @@ function accept(){
  else if(tool==='remove')for(const{x,y}of list){const t=tile(x,y);if(t){if(t.b)S.money+=Math.floor(BUILD[t.b].cost/2);delete S.tiles[key(x,y)]}}
  else if(tool==='feed')for(const{x,y}of list){me.q.push({x,y,what:'add',add:addKind});queued.add(key(x,y))}
  else for(const{x,y}of list){me.q.push({x,y,what:selWhat,crop:S.crop});queued.add(key(x,y))}
+ // back to Farm after removing, so the next tap can't remove something by accident
+ if(tool==='remove')tool='farm';
  cancel();
 }
 function select(to){
@@ -995,16 +1012,18 @@ function select(to){
  const from=tool==='build'?to:start;
  for(let y=Math.min(from[1],to[1]);y<=Math.max(from[1],to[1]);y++)for(let x=Math.min(from[0],to[0]);x<=Math.max(from[0],to[0]);x++){
   if(removing)sel.delete(key(x,y));else if(fits(x,y))sel.set(key(x,y),{x,y})}
- if(!removing&&tool==='build')base=new Map(sel);
+ if(!removing&&tool==='build'&&!oneSpot())base=new Map(sel);
  selBar();
 }
 const fingers=new Map();
+const oneSpot=()=>tool==='build'&&(build==='drip'||build==='pivot');
+let before=null;
 const middle=()=>{let x=0,y=0;for(const p of fingers.values()){x+=p.x/fingers.size;y+=p.y/fingers.size}return{x,y}};
 cv.addEventListener('pointerdown',e=>{
- fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
- if(fingers.size>1){if(drag){drag=false;sel.clear();for(const[k,v]of base)sel.set(k,v);selBar()}const m=middle();pan={x:m.x,y:m.y,sx:m.x,sy:m.y,moved:true,tap:null,two:true};return}
+ fingers.set(e.pointerId,{x:pt(e).x,y:pt(e).y});
+ if(fingers.size>1){if(drag){drag=false;sel.clear();for(const[k,v]of before)sel.set(k,v);selBar()}const m=middle();pan={x:m.x,y:m.y,sx:m.x,sy:m.y,moved:true,tap:null,two:true};return}
  close_();cv.setPointerCapture(e.pointerId);
- const a=at(e),p=plotOf(...a),grab={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false,tap:null};
+ const a=at(e),p=plotOf(...a),grab={x:pt(e).x,y:pt(e).y,sx:pt(e).x,sy:pt(e).y,moved:false,tap:null};
  if(tool==='move'){pan=grab;return}
  // off your own fields a drag moves the view; a plain tap still opens the pen or a field for sale
  if(!owned(...a)){pan=grab;
@@ -1012,16 +1031,16 @@ cv.addEventListener('pointerdown',e=>{
   return}
  const waiting=queued.has(key(...a)); // start the drag on a highlighted tile to cancel
  if(waiting!==(selWhat==='cancel')){sel.clear();selWhat=waiting?'cancel':null}
- drag=true;start=hover=a;removing=sel.has(key(...a));if(!sel.size&&!waiting)selWhat=null;base=new Map(sel);select(a);
+ drag=true;start=hover=a;removing=sel.has(key(...a));if(!sel.size&&!waiting)selWhat=null;before=new Map(sel);base=new Map(oneSpot()?[]:sel);select(a);
 });
 cv.addEventListener('pointermove',e=>{
- if(fingers.has(e.pointerId))fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(fingers.has(e.pointerId))fingers.set(e.pointerId,{x:pt(e).x,y:pt(e).y});
  if(pan&&pan.two){if(fingers.size<2)return;const m=middle();view.x-=(m.x-pan.x)/(16*Z);view.y-=(m.y-pan.y)/(16*Z);pan.x=m.x;pan.y=m.y;return}
- if(pan){if(!pan.moved&&Math.hypot(e.clientX-pan.sx,e.clientY-pan.sy)<8)return;pan.moved=true;
-  view.x-=(e.clientX-pan.x)/(16*Z);view.y-=(e.clientY-pan.y)/(16*Z);pan.x=e.clientX;pan.y=e.clientY;return}
+ if(pan){if(!pan.moved&&Math.hypot(pt(e).x-pan.sx,pt(e).y-pan.sy)<8)return;pan.moved=true;
+  view.x-=(pt(e).x-pan.x)/(16*Z);view.y-=(pt(e).y-pan.y)/(16*Z);pan.x=pt(e).x;pan.y=pt(e).y;return}
  const a=at(e),moved=!hover||a+''!==hover+'';hover=a;if(drag&&moved)select(a);
 });
-const release=e=>{fingers.delete(e.pointerId);if(pan&&!pan.moved&&pan.tap&&e.type==='pointerup')pan.tap();drag=false;pan=null};
+const release=e=>{fingers.delete(e.pointerId);if(pan&&!pan.moved&&pan.tap&&e.type==='pointerup')pan.tap();drag=false;pan=null;if(TOUCH)hover=null};
 addEventListener('pointerup',release);addEventListener('pointercancel',release);
 cv.addEventListener('wheel',e=>{e.preventDefault();view.x+=e.deltaX/(16*Z);view.y+=e.deltaY/(16*Z)},{passive:false});
 addEventListener('keydown',e=>{if(e.key==='Enter'&&sel.size){e.preventDefault();accept();hud();save()}if(e.key==='Escape')cancel()});
