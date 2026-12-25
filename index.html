@@ -261,7 +261,8 @@ function nextSent(h){
  const j=sent.splice(best,1)[0];h.solo=j.solo||0;return j}
 // drop every waiting job that has already been done, so its box disappears right away
 function animalSpot(a,i){const cow=a.kind==='cow',sway=Math.sin(clock*.25+a.id*2);
- return{x:cow?39+(i%4)*1.7+sway*.12:34+(i%5)*.8+sway*.2,y:(cow?1.7+Math.floor(i/4)*1.15:2.75+Math.floor(i/5)*.55)+Math.cos(clock*.2+a.id)*.08}}
+ const row=i<6?0:i<12?1:2,col=i<6?i+1:i<12?i-5:i-12;
+ return{x:cow?34.25+col*1.62+sway*.08:33.75+(i%3)*.55+sway*.1,y:(cow?1.7+row*1.15:2.5+Math.floor(i/3)*.22)+Math.cos(clock*.2+a.id)*.06}}
 const HEN_SALE=10;
 function sellHen(){
  // part with one whose eggs are already in, if there is one
@@ -410,6 +411,12 @@ function grassTile(v){return art(32,32,(r,ball)=>{const R=rng(v*131+5);r(GR.base
  if(v%8===7)for(let i=0;i<3;i++){const x=6+R(20),y=8+R(18);ball(x,y,3,2,ramp('#b0a79b'),i+v)}
 },false)}
 const GRASS=Array.from({length:16},(_,v)=>grassTile(v));
+// soil that has had nitrogen or manure: the earth 10% darker, the grass edges left alone
+const fed=new Map();
+function fedSoil(src){let c=fed.get(src);if(c)return c;
+ c=document.createElement('canvas');c.width=src.width;c.height=src.height;const q=c.getContext('2d');q.drawImage(src,0,0);
+ const d=q.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4)if(p[i]>p[i+1]){p[i]*=.9;p[i+1]*=.9;p[i+2]*=.9}
+ q.putImageData(d,0,0);fed.set(src,c);return c}
 // tilled earth with rounded corners and grass leaning over the edges; mask bits: up, right, down, left
 const soilCache={};
 function soilArt(mask,wet){return soilCache[mask+','+wet]||=art(32,32,(r,ball)=>{const R=rng(mask*17+3),up=mask&1,rt=mask&2,dn=mask&4,lf=mask&8;
@@ -711,7 +718,7 @@ for(const m of Object.values(MAKERS))for(const[crop,p]of Object.entries(m.makes)
 const makerFor=crop=>Object.keys(MAKERS).find(k=>MAKERS[k].makes[crop]&&S.makers[k]==='on');
 
 /* ---------- animals ---------- */
-const ANIMALS={chicken:{name:'Chicken',cost:50,feed:0,gives:'Eggs',value:2,max:15},cow:{name:'Cow',cost:1500,feed:2,gives:'Milk',value:7,max:12}};
+const ANIMALS={chicken:{name:'Chicken',cost:50,feed:0,gives:'Eggs',value:2,max:15},cow:{name:'Cow',cost:1500,feed:2,gives:'Milk',value:7,max:19}};
 const FRESH_DAYS=7,PRODUCE={Eggs:['egg','Egg basket'],Milk:['milk','Milk cooler']};
 const basket=g=>S[g]||=[];
 const priceOf=g=>Object.values(ANIMALS).find(a=>a.gives===g).value;
@@ -886,7 +893,7 @@ function draw(){
    else if(k===4)list.push([y+1,()=>mid(scene().bush,x+.5,y+1)]);else if(k===5&&h%3===0)mid(h%2?ROCK:SHROOM,x+.5,y+1);
    continue}
   const t=tile(x,y);
-  if(t){if(t.b===undefined){const soil=(a,b)=>{const q=tile(a,b);return q&&q.b===undefined};img(soilArt((soil(x,y-1)?1:0)|(soil(x+1,y)?2:0)|(soil(x,y+1)?4:0)|(soil(x-1,y)?8:0),t.m>0?1:0),x,y)}
+  if(t){if(t.b===undefined){const soil=(a,b)=>{const q=tile(a,b);return q&&q.b===undefined};const ground=soilArt((soil(x,y-1)?1:0)|(soil(x+1,y)?2:0)|(soil(x,y+1)?4:0)|(soil(x-1,y)?8:0),t.m>0?1:0);img(t.c!=null&&t.add&&t.add.nitro?fedSoil(ground):ground,x,y)}
    else if(t.b==='path')img(STONES[h%4],x,y)}
   else if(pathAt(x,y))img(STONES[h%4],x,y);
   else if(plotOf(x,y)&&!owned(x,y)&&h%17===0)mid(h%2?BUSH:ROCK,x+.5,y+1);
@@ -948,9 +955,6 @@ function draw(){
   for(let i=0;i<b.r*14;i++){const a=i*2.4+clock*2,p=(clock*1.4+i*.37)%1,d=p*(b.r+.4);box('rgba(214,244,255,.9)',(x+.5+Math.cos(a)*d)*T,(y+.3+Math.sin(a)*d*.8-Math.sin(p*3.14)*.6)*T,P,P*3)}}
  for(let i=0;i<5;i++){const p=(clock*.22+i/5)%1;g.fillStyle=`rgba(246,240,240,${.5*(1-p)})`;g.beginPath();g.arc((21.05+p*1.3+Math.sin(p*5+i)*.18)*T,(-1-p*1.9)*T,(2+p*6)*Z,0,7);g.fill()}
  for(const j of me.q){if(j.what==='animal')continue;g.strokeStyle='rgba(255,236,150,.85)';g.lineWidth=Z;g.strokeRect(j.x*T+2*Z,j.y*T+2*Z,T-4*Z,T-4*Z)}
- for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const t=tile(x,y);if(!t||t.c==null||!t.add||t.dead)continue;Object.keys(t.add).forEach((k,i)=>{const X=x*T+(2+i*5)*Z,Y=(y+1)*T-4*Z;
-  if(k==='bloom'||t.add[k]==='manure')return;
-  box('#3d2b2b',X-P,Y-P,3*Z+2*P,3*Z+2*P);box(ADDS[k].col,X,Y,3*Z,3*Z);box('#ffffff',X,Y,Z,Z)})}
  // little bubbles: a drop means thirsty, a yellow leaf means it wants tending
  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const t=tile(x,y);if(!t||t.c==null||t.dead||t.g>=need(t))continue;
   if(!active(t)){const X=x*T+10*Z,Y=y*T-2*Z;box('#5b3a34',X-P,Y-P,12*P,14*P);box('#fffdf4',X,Y,10*P,12*P);box('#e2453a',X+4*P,Y+2*P,2*P,6*P);box('#e2453a',X+4*P,Y+9*P,2*P,2*P);continue}const care=careDue(t)&&t.m>0;if(!care&&t.m>0)continue;
