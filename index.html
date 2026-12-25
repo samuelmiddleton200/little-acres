@@ -57,7 +57,7 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 "use strict";
 const $=id=>document.getElementById(id);
 const money=n=>'$'+Math.round(n).toLocaleString(); // cents are still counted, just not shown
-const PW=9,PH=9,COLS=5,ROWS=4,TOP=5,W=PW*COLS+2,H=TOP+PH*ROWS+1,DAY=150,KEY='little-acre-1';
+const PW=9,PH=9,COLS=5,ROWS=3,TOP=5,W=PW*COLS+2,H=TOP+PH*ROWS+1,DAY=150,KEY='little-acre-1';
 
 /* name, shape, colour, seed cost, days to first harvest, sale, regrow days (0 = replant) */
 const CROPS=[
@@ -816,7 +816,13 @@ function removeExtras(){
 // a farm begun before the starter hens gets them once
 function giveHens(){if(S.hens)return;S.hens=1;S.animals||=[];S.nid||=1;
  for(let n=S.animals.filter(a=>a.kind==='chicken').length;n<3;n++)S.animals.push({id:S.nid++,kind:'chicken',fed:0})}
-function setup(){regrid();fillNewStrip();removeExtras();giveHens();
+// the farm is three fields deep: give back the money for anything bought further down
+function trimRows(){
+ for(const p of Object.keys(S.plots)){const[i,j]=p.split(',').map(Number);if(j<ROWS)continue;
+  delete S.plots[p];S.money+=landCost();
+  for(const k of Object.keys(S.tiles)){const[x,y]=k.split(',').map(Number);if(Math.floor((x-1)/PW)!==i||Math.floor((y-TOP)/PH)!==j)continue;
+   const b=BUILD[S.tiles[k].b];if(b)S.money+=b.cost;delete S.tiles[k]}}}
+function setup(){regrid();fillNewStrip();removeExtras();giveHens();trimRows();
  for(const o of S.orders||[]){const k=o.item==='Eggs'?'chicken':o.item==='Milk'?'cow':0;if(k){o.value=ANIMALS[k].value;o.pay=Math.round(o.qty*o.value*2.2)}}
 S.orders||=[];S.stock||={};S.makers||={};S.animals||=[];S.filled||=0;S.nid||=1;while(S.orders.length<3&&newOrder());}
 
