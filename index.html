@@ -849,7 +849,7 @@ function fit(){
  d.transform=(stage.turn?`translate(${innerWidth}px,0) rotate(90deg) `:'')+`scale(${stage.k})`}
 // where a finger is on the (possibly turned) page
 const pt=e=>{const q=stage.k*zoom/100;return stage.turn?{x:e.clientY/q,y:(innerWidth-e.clientX)/q}:{x:e.clientX/q,y:e.clientY/q}};
-// percent of the starting view, moved in steps of 5 so that + then - lands back where it was
+// percent of the starting view, moved in steps of 10 so that + then - lands back where it was
 let zoom=100;
 let Z=TOUCH?3:innerWidth<700?2:4,cam={x:0,y:0},tool='farm',build=null,drag=false,hover=null,clock=0;
 function size(){fit();cv.width=Math.round(stage.w*100/zoom);cv.height=Math.round(stage.h*100/zoom);cv.style.imageRendering=zoom<100?'auto':'pixelated';g.imageSmoothingEnabled=false}
@@ -1135,7 +1135,7 @@ function seedIcon(){const pk=art(32,32,(r)=>{const p=ramp('#f4e2b4'),b=ramp('#d9
 
 const DO={
  full:()=>{if(!document.documentElement.requestFullscreen){say('On iPhone: Share, then Add to Home Screen.',8);return}if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>say('Full screen is blocked here.'))},
- zoom:v=>{zoom=Math.max(50,Math.min(200,zoom+5*v));size();draw();say('Zoom '+zoom+'%')},
+ zoom:v=>{zoom=Math.max(30,Math.min(150,zoom+10*v));size();draw();say('Zoom '+zoom+'%')},
  tool:v=>{cancel();tool=v;close_()},accept,cancel,open:v=>openPanel(v),close:close_,
  sleep:()=>{cancel();close_();sprinklers(DAY-S.t);startDusk()},
  seed:v=>{S.crop=+v;if(tool!=='farm'){cancel();tool='farm'}close_();selBar()},
