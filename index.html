@@ -135,7 +135,7 @@ function job(x,y){ // what would happen on this tile
  if(t.b)return null;
  if(t.c==null)return'plant';
  if(t.dead)return'clear';
- if(t.g>=need(t))return canPick(t)?'harvest':null;
+ if(t.g>=need(t))return'harvest';
  if(!active(t))return null;
  if(!(t.m>0))return'water';
  return careDue(t)?'care':null;
@@ -685,7 +685,6 @@ const woody=c=>c.shape==='tree'||c.shape==='vine';
 const inSeason=i=>CROPS[i].seasons.includes(season());
 // trees and vines grow all year but winter, and only give fruit in their season
 const active=t=>{const c=CROPS[t.c];return woody(c)?season()!==3||c.seasons.includes(3):c.seasons.includes(season())};
-const canPick=t=>inSeason(t.c);
 const seasonText=c=>c.seasons.map(i=>SEASONS[i].toLowerCase()).join(', ');
 
 /* ---------- barn machines ---------- */
