@@ -208,15 +208,18 @@ function overnight(){
 function nextDay(){
  stopWork();bedtime=0;dusk=0;if(me.inside){me.inside=false;me.x=DOOR.x;me.y=DOOR.y+.2}
  const soaked=overnight();
- let wilting=0,died=0;
+ let wilting=0,died=0,choked=0;
  Object.values(S.tiles).forEach(t=>{
+  // weeds left 3 days or more: 12% a night that they take the plant, leaving tilled soil
+  t.weeds=t.c!=null&&!t.dead&&CROPS[t.c].care==='weed'&&careDue(t)&&active(t)?(t.weeds||0)+1:0;
+  if(t.weeds>=3&&Math.random()<.12){delete t.c;delete t.last;Object.assign(t,{g:0,m:0,h:0,k:0,dry:0,add:null,weeds:0,fresh:S.day+1});choked++;return}
   const growing=t.c!=null&&!t.dead&&t.g<need(t)&&active(t);
   if(t.m>0){if(growing){t.dry=0;const fast=t.add&&t.add.nitro;if(!careDue(t))t.g=Math.min(need(t),t.g+(fast?2:1));else if(fast)t.g++;else{t.slow=!t.slow;if(!t.slow)t.g++}}t.m--}
   else if(growing){t.dry=(t.dry||0)+1;if(t.dry>=deathAt(t)){t.dead=1;died++}else wilting++}});
  S.used=0;
  const was=season();S.day++;S.t=0;S.yesterday=S.earned;S.earned=0;
  morning();
- say((S.cowNote||'')+(soaked?`Sprinklers watered ${soaked} plant${soaked>1?'s':''} overnight. `:'')+(died?`${died} plant${died>1?'s':''} died. `:'')+(wilting?`${wilting} wilting: water them! `:'')+(season()!==was?`${SEASONS[season()]} is here! `:'')+`Day ${S.day}. You sold ${money(S.yesterday)} of crops yesterday.`+'');
+ say((S.cowNote||'')+(soaked?`Sprinklers watered ${soaked} plant${soaked>1?'s':''} overnight. `:'')+(died?`${died} plant${died>1?'s':''} died. `:'')+(choked?`Weeds took ${choked} plant${choked>1?'s':''}. `:'')+(wilting?`${wilting} wilting: water them! `:'')+(season()!==was?`${SEASONS[season()]} is here! `:'')+`Day ${S.day}. You sold ${money(S.yesterday)} of crops yesterday.`+'');
  save();hud();
 }
 
@@ -1118,7 +1121,7 @@ const PANEL={
   return['Animal pen',Object.entries(PRODUCE).map(([g,[,title]])=>basket(g).length?row('',`${title}: ${basket(g).length}`,`${money(priceOf(g))} each. Spoils ${FRESH_DAYS} days after it was collected.`,btn('Sell '+money(basket(g).length*priceOf(g)),'sellgoods',g,'on')):'').join('')+(n?row('',todo.length?`Collect from ${todo.length}`:'Everyone is fed',todo.length?cost?`Feed costs ${money(cost)}`:'No feed to pay for':'Come back tomorrow.',todo.length?btn('✓ Accept','tend','','on')+(S.workers&&todo.length?btn('Send a hand','sendpen','one')+btn('Send all hands','sendpen'):'')+' '+btn('✕ Cancel','close'):''):row('','No animals yet','Buy some here.',''))
   +Object.entries(ANIMALS).map(([k,a])=>row('',`${a.name}s: ${count(k)}`,k==='chicken'?`1 or 2 eggs a day, ${money(a.value)} each · no feed cost`:`Milk ${money(a.value)} and 1 to 3 lb manure a day · feed ${money(a.feed)}. Leaves after 7 days unfed`,(k==='chicken'?btn('Sell one '+money(HEN_SALE),'sellhen','','',!count(k))+' ':'')+btn('Buy '+money(a.cost),'animal',k,'',!penRoom(k)||S.money<a.cost))).join('')+row('',`Pen space: ${spotsUsed()} of ${SPOTS} spots used`,`Each spot holds 1 cow or ${PER_SPOT} chickens.`,'')]},
  land:()=>['New field',row('','9 by 9 tiles of land','Yours for good. No rent.',btn('Buy '+money(landCost()),'land',arg,'on',S.money<landCost()))],
- menu:()=>['Farm',row('','How to play','Drag to pick tiles, tap a picked tile to undo it, then press Accept. To call off waiting tasks, drag starting on a highlighted tile. Till, plant, water, then harvest when ripe. Crops only grow while the soil is wet. Dry plants sag, turn brown, drop their leaves and then die. Skipping the halfway tending makes them grow at half speed. A red ! means the crop is out of season and will not grow until its season returns. Drag outside your fields, or with two fingers, to look around.','')+row('','Move your farm','Play on your computer, then carry on from your phone.',btn('Save codes','saves','','on'))+row('','Start over','Erases this farm.',btn(sure?'Tap to erase':'Start over','reset'))],
+ menu:()=>['Farm',row('','How to play','Drag to pick tiles, tap a picked tile to undo it, then press Accept. To call off waiting tasks, drag starting on a highlighted tile. Till, plant, water, then harvest when ripe. Crops only grow while the soil is wet. Dry plants sag, turn brown, drop their leaves and then die. Skipping the halfway tending makes them grow at half speed. Weeds left 3 days or more can take a plant overnight. A red ! means the crop is out of season and will not grow until its season returns. Drag outside your fields, or with two fingers, to look around.','')+row('','Move your farm','Play on your computer, then carry on from your phone.',btn('Save codes','saves','','on'))+row('','Start over','Erases this farm.',btn(sure?'Tap to erase':'Start over','reset'))],
 };
 function openPanel(name,a){open=name;arg=a;renderPanel()}
 function close_(){open=null;sure=false;$('panel').style.display='none'}
