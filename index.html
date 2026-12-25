@@ -261,9 +261,16 @@ function nextSent(h){
  const j=sent.splice(best,1)[0];h.solo=j.solo||0;return j}
 // drop every waiting job that has already been done, so its box disappears right away
 function animalSpot(a,i){const cow=a.kind==='cow',sway=Math.sin(clock*.25+a.id*2);
- const row=i<6?0:i<12?1:2,col=i<6?i+1:i<12?i-5:i-12;
- return{x:cow?34.25+col*1.62+sway*.08:33.75+(i%3)*.55+sway*.1,y:(cow?1.7+row*1.15:2.5+Math.floor(i/3)*.22)+Math.cos(clock*.2+a.id)*.06}}
+ // cows fill the spots from the front, chickens from the back, four to a spot
+ const n=cow?Math.min(i,SPOTS-1):Math.max(0,SPOTS-1-Math.floor(i/PER_SPOT));
+ const row=n<6?0:n<12?1:2,col=n<6?n+1:n<12?n-5:n-12,x=34.25+col*1.62,y=1.7+row*1.15;
+ if(cow)return{x:x+sway*.08,y:y+Math.cos(clock*.2+a.id)*.06};
+ return{x:x+(i%2?.36:-.36)+sway*.08,y:y+(i%4<2?-.4:.04)+Math.cos(clock*.2+a.id)*.05}}
 const HEN_SALE=10;
+// the pen is 19 spots, shared: one cow or four chickens to a spot
+const SPOTS=19,PER_SPOT=4;
+const spotsUsed=()=>count('cow')+Math.ceil(count('chicken')/PER_SPOT);
+const penRoom=k=>(count('cow')+(k==='cow'?1:0))*PER_SPOT+count('chicken')+(k==='chicken'?1:0)<=SPOTS*PER_SPOT;
 function sellHen(){
  // part with one whose eggs are already in, if there is one
  const hens=S.animals.filter(a=>a.kind==='chicken'),a=hens.find(a=>a.fed===S.day)||hens[hens.length-1];if(!a)return;
@@ -1087,7 +1094,7 @@ const PANEL={
  orders:()=>['Town orders',`<small>Harvests go to an order first. Filled so far: ${S.filled}</small>`+(S.orders.map(o=>row('',`${o.who}: ${o.qty} ${o.item}`,`${o.got} of ${o.qty} in · ${o.due-S.day<1?'due today':`${o.due-S.day} days left`}`,`<b>${money(o.pay)}</b>`)).join('')||row('','No orders today','Come back tomorrow.',''))],
  pen:()=>{const n=S.animals.length,todo=S.animals.filter(a=>a.fed!==S.day),cost=todo.reduce((t,a)=>t+ANIMALS[a.kind].feed,0);
   return['Animal pen',Object.entries(PRODUCE).map(([g,[,title]])=>basket(g).length?row('',`${title}: ${basket(g).length}`,`${money(priceOf(g))} each. Spoils ${FRESH_DAYS} days after it was collected.`,btn('Sell '+money(basket(g).length*priceOf(g)),'sellgoods',g,'on')):'').join('')+(n?row('',todo.length?`Collect from ${todo.length}`:'Everyone is fed',todo.length?cost?`Feed costs ${money(cost)}`:'No feed to pay for':'Come back tomorrow.',todo.length?btn('✓ Accept','tend','','on')+(S.workers&&todo.length?btn('Send a hand','sendpen','one')+btn('Send all hands','sendpen'):'')+' '+btn('✕ Cancel','close'):''):row('','No animals yet','Buy some here.',''))
-  +Object.entries(ANIMALS).map(([k,a])=>row('',`${a.name}s: ${count(k)} of ${a.max}`,k==='chicken'?`3 to 5 eggs a day, ${money(a.value)} each · no feed cost`:`Milk ${money(a.value)} and 1 to 3 lb manure a day · feed ${money(a.feed)}. Leaves after 7 days unfed`,(k==='chicken'?btn('Sell one '+money(HEN_SALE),'sellhen','','',!count(k))+' ':'')+btn('Buy '+money(a.cost),'animal',k,'',count(k)>=a.max||S.money<a.cost))).join('')]},
+  +Object.entries(ANIMALS).map(([k,a])=>row('',`${a.name}s: ${count(k)}`,k==='chicken'?`3 to 5 eggs a day, ${money(a.value)} each · no feed cost`:`Milk ${money(a.value)} and 1 to 3 lb manure a day · feed ${money(a.feed)}. Leaves after 7 days unfed`,(k==='chicken'?btn('Sell one '+money(HEN_SALE),'sellhen','','',!count(k))+' ':'')+btn('Buy '+money(a.cost),'animal',k,'',!penRoom(k)||S.money<a.cost))).join('')+row('',`Pen space: ${spotsUsed()} of ${SPOTS} spots used`,`Each spot holds 1 cow or ${PER_SPOT} chickens.`,'')]},
  land:()=>['New field',row('','9 by 9 tiles of land','Yours for good. No rent.',btn('Buy '+money(landCost()),'land',arg,'on',S.money<landCost()))],
  menu:()=>['Farm',row('','How to play','Drag to pick tiles, tap a picked tile to undo it, then press Accept. To call off waiting tasks, drag starting on a highlighted tile. Till, plant, water, then harvest when ripe. Crops only grow while the soil is wet. Dry plants sag, turn brown, drop their leaves and then die. Skipping the halfway tending makes them grow at half speed. A red ! means the crop is out of season and will not grow until its season returns. Drag outside your fields, or with two fingers, to look around.','')+row('','Start over','Erases this farm.',btn(sure?'Tap to erase':'Start over','reset'))],
 };
@@ -1150,7 +1157,7 @@ const DO={
  land:v=>{if(S.money>=landCost()){S.money-=landCost();S.plots[v]=1;close_();say('The field is yours.')}},
  maker:k=>{const m=MAKERS[k];if(S.money>=m.cost&&!S.makers[k]){S.money-=m.cost;S.makers[k]='on';say(m.name+' is running in the barn.')}},
  toggle:k=>S.makers[k]=S.makers[k]==='on'?'off':'on',
- animal:k=>{const a=ANIMALS[k];if(S.money>=a.cost&&count(k)<a.max){S.money-=a.cost;S.animals.push({id:S.nid++,kind:k,fed:0});say(`A new ${a.name.toLowerCase()} moved in. Tap the pen to feed it.`)}},
+ animal:k=>{const a=ANIMALS[k];if(S.money>=a.cost&&penRoom(k)){S.money-=a.cost;S.animals.push({id:S.nid++,kind:k,fed:0});say(`A new ${a.name.toLowerCase()} moved in. Tap the pen to feed it.`)}},
  sellgoods:sellProduce,
  tractor:sendTractors,
  sellhen:()=>sellHen(),
